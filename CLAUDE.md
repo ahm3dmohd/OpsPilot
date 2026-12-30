@@ -13,6 +13,13 @@ the decisions behind the code, so a new session doesn't undo them.
 - Never commit `.env` or `data/.embedding-cache.json` (both git-ignored).
 - Be honest and direct with the owner; correct them when they're wrong.
 
+> **Note (30 Dec 2026):** `main` now holds the December version of OpsPilot.
+> Everything from "Commands" down was written for the October version, which is
+> kept on the `october-version` branch. Where it disagrees with the code,
+> `README.md` or `docs/CODE-GUIDE.md`, trust those instead. For example,
+> approvals, departments, `lib/permissions.js` and `npm run make-admin` are
+> not in this version.
+
 ## Commands
 
 ```

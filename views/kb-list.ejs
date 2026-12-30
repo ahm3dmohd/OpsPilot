@@ -1,19 +1,19 @@
 <%- include('partials/layout-top', { title: 'Knowledge base' }) %>
-<% var staff = can('kb.edit'); %>
+<% var staff = currentUser.role !== 'end_user'; %>
 
 <div class="flex flex-wrap items-end justify-between gap-4">
   <div>
     <h1>Knowledge base</h1>
     <p class="mt-1 text-sm text-muted">Fixes for common problems<%= staff ? ', with how often each one is read and found helpful' : '' %>.</p>
   </div>
-  <% if (staff) { %><a href="/kb/new" class="btn-primary"><%- icon('plus') %> New article</a><% } %>
+  <% if (staff) { %><a href="/kb/new" class="btn-primary">New article</a><% } %>
 </div>
-<% if (flash === 'deleted') { %><p class="notice-ok mt-4">Article deleted.</p><% } %>
+<% if (flash === 'deleted') { %><%- include('partials/toast', { message: 'Article deleted.' }) %><% } %>
 
 <form action="/kb" method="GET" class="mt-6 flex max-w-xl gap-2">
   <input class="input" type="text" name="q" value="<%= q %>" maxlength="200" placeholder="Search articles" />
   <button type="submit" class="btn-secondary"><%- icon('search') %> Search</button>
-  <% if (q) { %><a href="/kb" class="btn-ghost">Clear</a><% } %>
+  <% if (q) { %><a href="/kb" class="btn-ghost">Clear search</a><% } %>
 </form>
 
 <% if (articles.length === 0) { %>
@@ -29,7 +29,7 @@
       <tbody>
         <% articles.forEach(function(a) { var votes = a.helpful + a.notHelpful; %>
           <tr class="cursor-pointer hover:bg-sunken" data-href="/kb/<%= a.articleId %>">
-            <td><a href="/kb/<%= a.articleId %>" class="callsign text-brand-ink"><%= a.articleId %></a></td>
+            <td><a href="/kb/<%= a.articleId %>" class="callsign text-brand"><%= a.articleId %></a></td>
             <td class="font-medium"><%= a.title %></td>
             <td class="text-ink-soft"><%= a.category %></td>
             <% if (staff) { %>
@@ -43,5 +43,4 @@
   </section>
 <% } %>
 
-<% if (!staff) { %><%- include('partials/help-widget') %><% } %>
 <%- include('partials/layout-bottom') %>

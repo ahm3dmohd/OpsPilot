@@ -1,12 +1,12 @@
 <%- include('partials/layout-top', { title: 'Audit log' }) %>
 
 <h1>Audit log</h1>
-<p class="mt-1 max-w-3xl text-sm text-muted">Latest 200 actions, newest first. Each entry's hash includes the previous entry's, so editing or deleting history breaks the chain.</p>
+<p class="mt-1 max-w-3xl text-sm text-muted">Newest first. Each entry's hash includes the previous entry's, so editing or deleting history breaks the chain.</p>
 
 <% if (integrity.ok) { %>
-  <p class="notice-ok mt-6 flex items-center gap-2"><%- icon('shield-check') %> Hash chain intact: <%= integrity.count %> entries verified, none edited or removed.</p>
+  <p class="notice-ok mt-6 flex items-center gap-2">Hash chain intact: <%= integrity.count %> entries verified, none edited or removed.</p>
 <% } else { %>
-  <p class="notice-error mt-6 flex items-center gap-2" role="alert"><%- icon('triangle-alert') %> Hash chain BROKEN at entry #<%= integrity.brokenAt %>. That entry, or one before it, was changed or deleted.</p>
+  <p class="notice-error mt-6 flex items-center gap-2" role="alert">Hash chain BROKEN at entry #<%= integrity.brokenAt %>. That entry, or one before it, was changed or deleted.</p>
 <% } %>
 
 <% if (entries.length === 0) { %>
@@ -29,6 +29,7 @@
       </tbody>
     </table>
   </section>
+  <%- include('partials/pagination', { pg: pg, href: href, noun: 'entries' }) %>
 <% } %>
 
 <%- include('partials/layout-bottom') %>

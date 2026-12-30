@@ -4,33 +4,37 @@
      already_claimed: 'Someone else claimed this ticket first.',
      bad_transition: "That status change isn't allowed from the current status.",
      changed: 'The ticket changed while you were looking at it. Check the new status and try again.',
-     not_approved: "This service request isn't approved yet, so it can't be claimed or assigned.",
-     reason_required: 'Give a reason when you reject a request. The requester sees it.',
-     not_pending: 'That approval step has already been decided or moved on.',
-     not_suggested: 'That ticket is no longer a suggested duplicate of this one. The list may have changed.',
-     already_decided: 'Someone already confirmed or rejected that pair.',
-     already_merged: 'One of the two tickets has already been merged into another ticket.'
-   };
-   var okFlashes = {
-     merged: (mergedFrom || 'The newer ticket') + ' was merged into this ticket. Its description and comments are copied into the internal notes below.',
-     rejected: 'Suggestion rejected. That pair will not be suggested again.',
-     rerouted: 'Department saved.',
-     approved: 'Approved. It has moved on to the next step, or to the queue if that was the last one.',
-     request_rejected: 'Rejected. The requester has been told why.'
+     upload_failed: 'The upload failed. Files can be 5 MB each, up to 3 at a time.',
+     upload_rejected: uploadErrors.join(' ') || 'Those files were not accepted.',
+     closed: 'This ticket is closed, so no more files can be added.',
+     no_file: 'Choose a file first.'
    }; %>
 
-<a href="<%= can('ticket.view_all') ? '/tickets' : '/dashboard' %>" class="inline-flex items-center gap-1.5 text-sm text-ink-soft no-underline hover:text-ink"><%- icon('arrow-left') %> <%= can('ticket.view_all') ? 'All tickets' : 'My tickets' %></a>
+<a href="<%= currentUser.role === 'end_user' ? '/dashboard' : '/tickets' %>" class="inline-flex items-center gap-1.5 text-sm text-ink-soft no-underline hover:text-ink"><%= currentUser.role === 'end_user' ? 'My tickets' : 'All tickets' %></a>
 
-<% if (flash && flashes[flash]) { %><p class="notice-error mt-4" role="alert"><%= flashes[flash] %></p><% } %>
-<% if (flash && okFlashes[flash]) { %><p class="notice-ok mt-4" role="status"><%= okFlashes[flash] %></p><% } %>
-<% if (ticket.mergedInto) { %>
-  <p class="notice-info mt-4 flex flex-wrap items-center gap-2" data-merged-banner><%- icon('git-merge') %>
-    <% if (!can('ticket.view_all')) { %>
-      This ticket was closed as a duplicate: IT is already working on the same issue. If your problem is different, add a comment below.
-    <% } else { %>
-      Merged into <a href="/tickets/<%= ticket.mergedInto %>" class="callsign text-brand-ink"><%= ticket.mergedInto %></a> as a confirmed duplicate <span title="<%= fullDate(ticket.mergedAt) %>"><%= timeAgo(ticket.mergedAt) %></span>. Nothing here was deleted.
-    <% } %>
-  </p>
+<% if (flash && flashes[flash]) { %><p class="notice-error mt-4 animate-nudge" role="alert"><%= flashes[flash] %></p><% } %>
+
+<%# Confirmation after an action (?done=). Resolving gets its own moment. %>
+<% var resolvedHours = ticket.resolvedAt ? (new Date(ticket.resolvedAt) - new Date(ticket.createdAt)) / 36e5 : null;
+   var justResolved = done === 'resolved' && ticket.status === 'Resolved';
+   var doneText = {
+     claimed: "You've claimed this ticket. It's in your queue now.",
+     assigned: 'Assigned to ' + (ticket.assigneeName || 'the agent') + '.',
+     commented: 'Comment posted.',
+     'in-progress': 'Moved to In Progress.',
+     closed: 'Ticket closed.',
+     open: 'Ticket reopened.',
+     attached: 'Files added.'
+   }[done]; %>
+<% if (justResolved) { %>
+  <section class="panel mt-4 flex items-center gap-4 border-ok/40 bg-ok-soft px-5 py-4 animate-rise" role="status">
+    <div class="min-w-0">
+      <p class="font-semibold text-ok">Resolved<% if (resolvedHours !== null) { %> in <%= duration(resolvedHours) %><% } %></p>
+      <p class="text-sm text-ink-soft"><%= sla.resolution.state === 'met' ? 'Inside the resolution target. Nice work.' : 'Past the resolution target, but done.' %> The requester has been notified.</p>
+    </div>
+  </section>
+<% } else if (doneText) { %>
+  <%- include('partials/toast', { message: doneText }) %>
 <% } %>
 
 <div class="mt-4 flex flex-wrap items-start gap-x-4 gap-y-2">
@@ -38,10 +42,10 @@
   <h1 class="min-w-0 flex-1 text-[26px] leading-tight"><%= ticket.title %></h1>
 </div>
 <div class="mt-3 flex flex-wrap items-center gap-2">
-  <%- include('partials/type-pill', { type: ticket.type }) %>
   <span class="pill-<%= slug(ticket.priority) %>"><%= ticket.priority %></span>
-  <span class="pill-<%= slug(ticket.status) %> pill-status-<%= slug(ticket.status) %>"><%= ticket.status %></span>
+  <span class="pill-<%= slug(ticket.status) %> pill-status-<%= slug(ticket.status) %> <%= done === slug(ticket.status) ? 'animate-pop' : '' %>"><% if (ticket.status === 'Resolved' || ticket.status === 'Closed') { %><% } %><%= ticket.status %></span>
   <%- include('partials/sla-pill', { sla: sla }) %>
+  <% if (resolvedHours !== null && !justResolved) { %><span class="text-sm text-muted">Resolved in <%= duration(resolvedHours) %></span><% } %>
   <span class="text-sm text-muted">Reported by <%= ticket.requesterName %> <span title="<%= fullDate(ticket.createdAt) %>"><%= timeAgo(ticket.createdAt) %></span></span>
 </div>
 
@@ -51,54 +55,110 @@
     <section class="panel panel-body">
       <h2 class="sr-only">Description</h2>
       <p class="prose-text"><%= ticket.description %></p>
-      <% if (ticket.type === 'service_request' && (ticket.justification || ticket.neededBy)) { %>
-        <dl class="mt-4 space-y-2 border-t border-line pt-4 text-sm">
-          <% if (ticket.justification) { %><div><dt class="text-muted">Why it's needed</dt><dd class="prose-text" data-justification><%= ticket.justification %></dd></div><% } %>
-          <% if (ticket.neededBy) { %><div><dt class="text-muted">Needed by</dt><dd class="font-medium"><%= fullDate(ticket.neededBy).split(',')[0] %></dd></div><% } %>
-        </dl>
+    </section>
+
+    <%# ---- Attachments ---- %>
+    <% var files = ticket.attachments || []; %>
+    <section id="files" class="panel overflow-hidden" aria-labelledby="filesHeading">
+      <div class="panel-head">
+        <h2 id="filesHeading">Files <span class="text-sm font-normal text-muted"><%= files.length ? '(' + files.length + ')' : '' %></span></h2>
+      </div>
+      <% if (files.length === 0) { %>
+        <p class="px-5 py-4 text-sm text-muted">No files yet. A screenshot of the error helps whoever picks this up.</p>
+      <% } else { %>
+        <ul class="divide-y divide-line">
+          <% files.forEach(function(f) { var url = '/tickets/' + ticket.ticketId + '/attachments/' + f.id; %>
+            <li class="flex flex-wrap items-center gap-4 px-5 py-3">
+              <% if (INLINE.has(f.mime)) { %>
+                <a href="<%= url %>" target="_blank" rel="noopener" class="shrink-0"><img src="<%= url %>" alt="<%= f.name %>" loading="lazy" class="h-16 w-24 rounded border border-line object-cover" /></a>
+              <% } %>
+              <div class="min-w-0 flex-1">
+                <a href="<%= url %>" <%- INLINE.has(f.mime) ? 'target="_blank" rel="noopener"' : '' %> class="block truncate font-medium"><%= f.name %></a>
+                <p class="text-[13px] text-muted"><%= f.size < 1024 * 1024 ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : (f.size / 1024 / 1024).toFixed(1) + ' MB' %> &middot; added by <%= f.uploadedByName %> <span title="<%= fullDate(f.createdAt) %>"><%= timeAgo(f.createdAt) %></span></p>
+              </div>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+      <% if (ticket.status !== 'Closed' && files.length < MAX_FILES) { %>
+        <form action="/tickets/<%= ticket.ticketId %>/attachments" method="POST" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3 border-t border-line px-5 py-4">
+          <label class="field min-w-0 flex-1">Add files
+            <input class="input" type="file" name="files" multiple required accept="<%= ACCEPT %>" />
+            <span class="hint">Up to 3 at a time, 5 MB each. PNG, JPG, GIF, WebP, PDF or TXT.</span>
+          </label>
+          <button type="submit" class="btn-secondary" data-busy-label="Uploading...">Upload</button>
+        </form>
       <% } %>
     </section>
 
-    <% if (approval) { %><%- include('partials/approval-panel', { approval: approval, ticket: ticket }) %><% } %>
-
-    <% if (showDuplicates) { %><%- include('partials/duplicates-panel', { ticket: ticket, liveThresholds: liveThresholds }) %><% } %>
-
-    <%# ---- Internal notes: staff only. The route only loads them for staff; the check here just skips the empty panel. ---- %>
-    <% if (can('note.manage')) { %>
-      <section id="notes" class="panel-internal overflow-hidden" aria-labelledby="notesHeading">
-        <div class="flex items-center justify-between gap-3 border-b border-caution/30 px-5 py-3">
-          <h2 id="notesHeading" class="text-base">Internal notes</h2>
-          <span class="lock-label"><%- icon('lock', 'size-3.5') %> Staff only, the requester can't see these</span>
-        </div>
-        <% if (mergedChildren.length) { %>
-          <p class="border-b border-caution/30 px-5 py-2.5 text-sm text-ink-soft" data-merged-children>
-            <%- icon('git-merge', 'size-3.5 inline') %> Merged into this ticket:
-            <% mergedChildren.forEach(function(c, i) { %><%= i ? ', ' : '' %><a href="/tickets/<%= c.ticketId %>" class="callsign text-brand-ink"><%= c.ticketId %></a><% }) %>
-          </p>
-        <% } %>
-        <% if (internalNotes.length) { %>
-          <ol class="divide-y divide-caution/20">
-            <% internalNotes.forEach(function(n) { %>
-              <li class="px-5 py-3" data-internal-note>
-                <p class="flex flex-wrap items-baseline gap-x-2 text-sm">
-                  <span class="font-semibold text-ink"><%= n.authorName %></span>
-                  <span class="text-xs text-muted" title="<%= fullDate(n.createdAt) %>"><%= timeAgo(n.createdAt) %></span>
-                </p>
-                <p class="prose-text mt-1"><%= n.body %></p>
-              </li>
-            <% }) %>
-          </ol>
-        <% } else { %>
-          <p class="px-5 py-3 text-sm text-muted">No internal notes yet.</p>
-        <% } %>
-        <form action="/tickets/<%= ticket.ticketId %>/notes" method="POST" class="border-t border-caution/30 px-5 py-4">
-          <label class="field">Add an internal note
-            <textarea class="input" name="body" rows="2" required maxlength="5000" placeholder="Only IT staff will see this"></textarea>
-          </label>
-          <div class="mt-3 flex justify-end">
-            <button type="submit" class="btn-secondary"><%- icon('lock') %> Add internal note</button>
+    <% if (showDuplicates) { %>
+      <section id="duplicates" class="panel overflow-hidden" aria-labelledby="dupHeading">
+        <div class="panel-head">
+          <div>
+            <h2 id="dupHeading">Possible duplicates</h2>
+            <% if (ticket.duplicates) { %>
+              <p class="text-xs text-muted">Compared with <%= ticket.duplicates.comparedAgainst %> other tickets <span title="<%= fullDate(ticket.duplicates.baseline.ranAt) %>"><%= timeAgo(ticket.duplicates.baseline.ranAt) %></span>.</p>
+            <% } %>
           </div>
-        </form>
+          <form action="/tickets/<%= ticket.ticketId %>/duplicates" method="POST">
+            <button type="submit" class="btn-secondary btn-sm" data-busy-label="Checking...">Check again</button>
+          </form>
+        </div>
+        <% if (!dupSummary) { %>
+          <p class="panel-body text-sm text-muted">Not checked yet. Choose "Check again" to compare this ticket with the others.</p>
+        <% } else { %>
+          <% if (dupSummary.matches.length === 0) { %>
+            <div class="px-5 py-4">
+              <p class="text-sm font-medium text-ok">No similar tickets found.</p>
+              <p class="mt-1 text-sm text-muted">Nothing else looks like this one, so it is probably a new issue.</p>
+            </div>
+          <% } else { %>
+            <div class="px-5 pt-4">
+              <p class="text-sm font-medium text-ink">
+                <% if (dupSummary.likely) { %><%= dupSummary.likely %> likely duplicate<%= dupSummary.likely === 1 ? '' : 's' %><% if (dupSummary.matches.length > dupSummary.likely) { %> and <%= dupSummary.matches.length - dupSummary.likely %> possibly related<% } %>.
+                <% } else { %><%= dupSummary.matches.length %> possibly related ticket<%= dupSummary.matches.length === 1 ? '' : 's' %>. None is a confident match.<% } %>
+              </p>
+              <p class="mt-1 text-[13px] text-muted">Open one to check before you act. If it really is the same problem, point the requester to it or link your reply to that ticket.</p>
+            </div>
+            <ul class="stagger divide-y divide-line">
+              <% dupSummary.matches.forEach(function(m) { %>
+                <li class="flex flex-wrap items-start gap-3 px-5 py-3">
+                  <span class="<%= m.level === 'likely' ? 'pill-high' : 'pill-closed' %> mt-0.5 shrink-0" title="<%= m.level === 'likely' ? 'Both checks flagged this ticket' : 'Only one of the two checks flagged this ticket' %>"><%= m.level === 'likely' ? 'Likely duplicate' : 'Possibly related' %></span>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-sm"><a href="/tickets/<%= m.ticketId %>" class="callsign text-brand"><%= m.ticketId %></a> <span class="text-ink"><%= m.title %></span></p>
+                    <p class="mt-0.5 text-xs text-muted">
+                      <span class="pill-<%= slug(m.status) %>"><%= m.status %></span>
+                      &middot; <%= m.methods.length === 2 ? 'Both the meaning check and the keyword check agree' : (m.methods[0] === 'ai' ? 'Found by the meaning check only' : 'Found by the keyword check only') %>
+                    </p>
+                  </div>
+                </li>
+              <% }) %>
+            </ul>
+          <% } %>
+          <% if (!dupSummary.aiUsed) { %>
+            <p class="mx-5 mb-4 mt-3 text-[13px] text-muted">The meaning check is not available (<%= dupSummary.aiProblem %>), so this uses the keyword check only. Treat results as weaker.</p>
+          <% } %>
+          <details class="border-t border-line">
+            <summary class="cursor-pointer px-5 py-3 text-[13px] text-muted select-none">How this was checked</summary>
+            <div class="grid gap-4 px-5 pb-5 text-[13px] text-ink-soft md:grid-cols-2">
+              <% [['Meaning check', 'AI embeddings + cosine similarity', ticket.duplicates.ai], ['Keyword check', 'shared words, Jaccard similarity', ticket.duplicates.baseline]].forEach(function(row) { var r = row[2]; %>
+                <div>
+                  <p class="font-medium text-ink"><%= row[0] %> <span class="font-normal text-muted">(<%= row[1] %>)</span></p>
+                  <p class="mt-0.5 text-muted">Counts a ticket as similar at a score of <%= r.threshold %> or more<% if (r.model) { %>. Model: <%= r.model %><% } %>.</p>
+                  <% if (r.status !== 'ok') { %>
+                    <p class="mt-1"><%= r.status === 'error' ? 'Failed (AI service error)' : 'Skipped' %>: <%= r.reason %></p>
+                  <% } else if (r.matches.length === 0) { %>
+                    <p class="mt-1">No matches.</p>
+                  <% } else { %>
+                    <ul class="mt-1 space-y-0.5">
+                      <% r.matches.forEach(function(m) { %><li><span class="tabular-nums"><%= m.score.toFixed(2) %></span> <a href="/tickets/<%= m.ticketId %>"><%= m.ticketId %></a></li><% }) %>
+                    </ul>
+                  <% } %>
+                </div>
+              <% }) %>
+            </div>
+          </details>
+        <% } %>
       </section>
     <% } %>
 
@@ -106,57 +166,67 @@
     <section aria-labelledby="activity">
       <h2 id="activity">Activity</h2>
       <% var events = []
-           .concat((ticket.statusHistory || []).map(function(h) { return { at: h.at, status: h.status, reason: h.reason }; }))
+           .concat((ticket.statusHistory || []).map(function(h) { return { at: h.at, status: h.status }; }))
            .concat(ticket.comments.map(function(c) { return { at: c.createdAt, comment: c }; }))
            .sort(function(a, b) { return new Date(a.at) - new Date(b.at); }); %>
       <ol class="relative mt-4 space-y-4 border-l border-line pl-6">
         <% events.forEach(function(e) { %>
           <li class="relative">
-            <% if (e.comment) { var staff = e.comment.authorRole && e.comment.authorRole !== 'end_user'; %>
+            <% if (e.comment) { var system = e.comment.authorRole === 'system'; var staff = e.comment.authorRole && e.comment.authorRole !== 'end_user' && !system; %>
               <span class="avatar absolute top-0 -left-[2.4rem] ring-4 ring-canvas"><%= initials(e.comment.authorName) %></span>
               <div class="panel px-4 py-3">
                 <p class="flex flex-wrap items-baseline gap-x-2 text-sm">
                   <span class="font-semibold text-ink"><%= e.comment.authorName %></span>
-                  <% if (staff) { %><span class="text-xs text-brand-ink">IT staff</span><% } %>
+                  <% if (staff) { %><span class="text-xs text-brand">IT staff</span><% } %><% if (system) { %><span class="text-xs text-muted">Automatic</span><% } %>
                   <span class="text-xs text-muted" title="<%= fullDate(e.at) %>"><%= timeAgo(e.at) %></span>
                 </p>
                 <p class="prose-text mt-1"><%= e.comment.body %></p>
               </div>
             <% } else { %>
               <span class="absolute top-1.5 -left-[1.85rem] size-2.5 rounded-full border-2 border-canvas bg-muted"></span>
-              <p class="text-sm text-muted">Status set to <span class="font-medium text-ink"><%= e.status %></span><% if (e.reason && can('ticket.view_all')) { %> (<%= e.reason %>)<% } %> <span title="<%= fullDate(e.at) %>"><%= timeAgo(e.at) %></span></p>
+              <p class="text-sm text-muted">Status set to <span class="font-medium text-ink"><%= e.status %></span> <span title="<%= fullDate(e.at) %>"><%= timeAgo(e.at) %></span></p>
             <% } %>
           </li>
         <% }) %>
       </ol>
 
       <form action="/tickets/<%= ticket.ticketId %>/comment" method="POST" class="panel mt-6 p-4">
-        <% if (cannedResponses.length) { %>
-          <%# Hidden until public/js/app.js wires it up: without JavaScript it couldn't insert anything. %>
-          <label class="field mb-3 hidden" data-canned>Insert a canned response
-            <select class="input" data-canned-select aria-controls="commentBody">
-              <option value="">Choose a saved reply…</option>
-              <% cannedResponses.forEach(function(c) { %><option value="<%= c.body %>"><%= c.title %></option><% }) %>
+        <% if (canned.length) { %>
+          <label class="field mb-3">Insert a saved reply
+            <select id="cannedPicker" class="input">
+              <option value="">Choose one...</option>
+              <% canned.forEach(function(r) { %><option value="<%= r.body %>"><%= r.title %></option><% }) %>
             </select>
           </label>
         <% } %>
         <label class="field">Add a comment
-          <textarea class="input" id="commentBody" name="body" rows="3" required maxlength="5000" placeholder="<%= can('ticket.work') ? 'Reply to the requester' : 'Add details or answer a question from IT' %>"></textarea>
+          <textarea class="input" id="commentBody" name="body" rows="3" required maxlength="5000" placeholder="<%= currentUser.role === 'end_user' ? 'Add details or answer a question from IT' : 'Reply to the requester' %>"></textarea>
         </label>
         <div class="mt-3 flex justify-end">
-          <button type="submit" class="btn-primary"><%- icon('send') %> Post comment</button>
+          <button type="submit" class="btn-primary">Post comment</button>
         </div>
       </form>
+      <% if (canned.length) { %>
+        <script>
+          document.getElementById('cannedPicker').addEventListener('change', function () {
+            var box = document.getElementById('commentBody');
+            if (!this.value) return;
+            box.value = box.value ? box.value + '\n\n' + this.value : this.value;
+            this.value = '';
+            box.focus();
+          });
+        </script>
+      <% } %>
     </section>
   </div>
 
   <%# ================= Side panel ================= %>
   <aside class="space-y-6 lg:sticky lg:top-20 lg:self-start">
-    <% if (can('ticket.work')) { %>
+    <% if (currentUser.role !== 'end_user') { %>
       <section class="panel panel-body space-y-4" aria-label="Actions">
-        <% if (can('ticket.claim') && !ticket.assigneeEmail) { %>
+        <% if (currentUser.role === 'agent' && !ticket.assigneeEmail) { %>
           <form action="/tickets/<%= ticket.ticketId %>/claim" method="POST">
-            <button type="submit" class="btn-primary w-full"><%- icon('user') %> Claim this ticket</button>
+            <button type="submit" class="btn-primary w-full">Claim this ticket</button>
           </form>
         <% } %>
         <% if (agents.length) { %>
@@ -168,21 +238,11 @@
                 <% }) %>
               </select>
             </label>
-            <button type="submit" class="btn-primary w-full">Assign</button>
+            <button type="submit" class="btn-primary w-full">Assign ticket</button>
           </form>
         <% } %>
         <% if (suggestedAssignee) { %>
           <p class="text-xs text-muted">Suggested: <span class="font-medium text-ink-soft"><%= suggestedAssignee.name %></span>, the lightest workload (<%= suggestedAssignee.active %> in progress).</p>
-        <% } %>
-        <% if (departments.length) { %>
-          <form action="/tickets/<%= ticket.ticketId %>/department" method="POST" class="space-y-2">
-            <label class="field">Route to department
-              <select class="input" name="department">
-                <% departments.forEach(function(d) { %><option value="<%= d.code %>" <%= (ticket.department || 'IT') === d.code ? 'selected' : '' %>><%= d.name %></option><% }) %>
-              </select>
-            </label>
-            <button type="submit" class="btn-secondary w-full">Re-route</button>
-          </form>
         <% } %>
         <% if (nextStatuses.length) { %>
           <form action="/tickets/<%= ticket.ticketId %>/status" method="POST" class="space-y-2">
@@ -193,10 +253,6 @@
             </label>
             <button type="submit" class="btn-secondary w-full">Update status</button>
           </form>
-        <% } else if (ticket.status === 'Pending Approval') { %>
-          <p class="text-sm text-muted">Waiting for approval. It joins the queue once approved.</p>
-        <% } else if (ticket.status === 'Rejected') { %>
-          <p class="text-sm text-muted">This request was not approved.</p>
         <% } else { %>
           <p class="text-sm text-muted">Closed tickets can't change status.</p>
         <% } %>
@@ -205,10 +261,8 @@
 
     <section class="panel" aria-label="Details">
       <dl class="divide-y divide-line text-sm">
-        <div class="flex justify-between gap-4 px-5 py-2.5"><dt class="text-muted">Type</dt><dd class="font-medium" data-type="<%= ticket.type || 'incident' %>"><%= typeLabel(ticket.type) %></dd></div>
         <div class="flex justify-between gap-4 px-5 py-2.5"><dt class="text-muted">Status</dt><dd class="font-medium"><%= ticket.status %></dd></div>
         <div class="flex justify-between gap-4 px-5 py-2.5"><dt class="text-muted">Priority</dt><dd class="font-medium"><%= ticket.priority %></dd></div>
-        <div class="flex justify-between gap-4 px-5 py-2.5"><dt class="text-muted">Department</dt><dd class="font-medium" data-department="<%= ticket.department || 'IT' %>"><%= department ? department.name : (ticket.department || 'IT') %></dd></div>
         <div class="flex justify-between gap-4 px-5 py-2.5"><dt class="text-muted">Category</dt><dd class="font-medium"><%= ticket.category %></dd></div>
         <div class="flex justify-between gap-4 px-5 py-2.5"><dt class="text-muted">Requester</dt><dd class="font-medium"><%= ticket.requesterName %></dd></div>
         <div class="flex justify-between gap-4 px-5 py-2.5"><dt class="text-muted">Assignee</dt><dd class="font-medium" data-assignee="<%= ticket.assigneeName || '' %>"><%= ticket.assigneeName || 'Unassigned' %></dd></div>
@@ -221,14 +275,14 @@
         <div class="px-5 py-3">
           <div class="flex justify-between gap-4 text-sm">
             <span class="text-ink-soft"><%= row[0] %></span>
-            <span class="font-medium tabular-nums <%= { breached: 'text-danger', at_risk: 'text-caution', ok: 'text-ink', met: 'text-ok', waiting: 'text-muted' }[c.state] %>">
-              <% if (c.state === 'waiting') { %>Not started<% } else if (c.running) { %><%= c.state === 'breached' ? duration(c.remainingHours) + ' over' : duration(c.remainingHours) + ' left' %><% } else { %><%= c.state === 'met' ? 'Met' : 'Missed' %><% } %>
+            <span class="font-medium tabular-nums <%= { breached: 'text-danger', at_risk: 'text-caution', ok: 'text-ink', met: 'text-ok' }[c.state] %>">
+              <% if (c.running) { %><%= c.state === 'breached' ? duration(c.remainingHours) + ' over' : duration(c.remainingHours) + ' left' %><% } else { %><%= c.state === 'met' ? 'Met' : 'Missed' %><% } %>
             </span>
           </div>
           <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-sunken" role="img" aria-label="<%= pct %>% of the <%= c.targetHours %> hour target used">
-            <span class="gauge-fill block h-full rounded-full <%= { breached: 'bg-danger', at_risk: 'bg-caution', ok: 'bg-brand', met: 'bg-ok' }[c.state] %>" style="width: <%= pct %>%"></span>
+            <span class="bar-fill block h-full rounded-full <%= { breached: 'bg-danger', at_risk: 'bg-caution', ok: 'bg-brand', met: 'bg-ok' }[c.state] %>" style="width: <%= pct %>%"></span>
           </div>
-          <p class="mt-1 text-xs text-muted">Target <%= duration(c.targetHours) %><%= c.state === 'waiting' ? ', starts when approved' : '' %></p>
+          <p class="mt-1 text-xs text-muted">Target <%= duration(c.targetHours) %></p>
         </div>
       <% }) %>
       <% var tis = Object.keys(timeInStatus).filter(function(s) { return timeInStatus[s] > 0; }); %>

@@ -1,7 +1,7 @@
 <%- include('partials/layout-top', { title: article.title }) %>
-<% var staff = can('kb.edit'); %>
+<% var staff = currentUser.role !== 'end_user'; %>
 
-<a href="/kb" class="inline-flex items-center gap-1.5 text-sm text-ink-soft no-underline hover:text-ink"><%- icon('arrow-left') %> Knowledge base</a>
+<a href="/kb" class="inline-flex items-center gap-1.5 text-sm text-ink-soft no-underline hover:text-ink">Knowledge base</a>
 
 <article class="mt-4 max-w-3xl">
   <p class="flex flex-wrap items-center gap-3 text-sm text-muted">
@@ -14,7 +14,7 @@
 
   <section class="panel panel-body mt-8">
     <% if (flash === 'thanks') { %>
-      <p class="flex items-center gap-2 text-ok"><%- icon('check') %> Thanks, your feedback was recorded.</p>
+      <p class="flex items-center gap-2 text-ok animate-rise"><span class="animate-pop"></span> Thanks, your feedback was recorded.</p>
     <% } else if (voted) { %>
       <p class="text-sm text-muted">You've already rated this article.</p>
     <% } else { %>
@@ -29,10 +29,10 @@
 
   <% if (staff) { %>
     <div class="mt-6 flex flex-wrap items-center gap-3">
-      <a href="/kb/<%= article.articleId %>/edit" class="btn-secondary"><%- icon('pencil') %> Edit</a>
-      <% if (can('kb.delete')) { %>
+      <a href="/kb/<%= article.articleId %>/edit" class="btn-secondary">Edit</a>
+      <% if (currentUser.role === 'manager') { %>
         <form action="/kb/<%= article.articleId %>/delete" method="POST" onsubmit="return confirm('Delete this article? This cannot be undone.');">
-          <button type="submit" class="btn-danger"><%- icon('trash-2') %> Delete</button>
+          <button type="submit" class="btn-danger">Delete</button>
         </form>
       <% } %>
       <span class="text-sm text-muted"><%= article.views %> views, <%= article.helpful %> found it helpful, <%= article.notHelpful %> didn't</span>

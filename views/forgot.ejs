@@ -1,0 +1,25 @@
+<%- include('partials/auth-layout-top', { title: 'Reset your password' }) %>
+  <%- include('partials/auth-aside') %>
+  <main class="flex items-center justify-center bg-surface px-6 py-12">
+    <div class="w-full max-w-sm">
+      <h1>Reset your password</h1>
+      <% if (sent) { %>
+        <p class="notice-ok mt-6" role="status">If that email has an OpsPilot account, a reset link is on its way. It works once and expires in an hour.</p>
+        <p class="mt-4 text-sm text-ink-soft">No email? Ask a manager to set a temporary password for you.</p>
+        <p class="mt-6"><a href="/login" class="btn-secondary">Back to log in</a></p>
+      <% } else { %>
+        <p class="mt-1 text-ink-soft">Enter your email and we will send you a link to choose a new one.</p>
+        <% if (error) { %><p class="notice-error mt-6" role="alert"><%= error %></p><% } %>
+        <form action="/forgot" method="POST" class="mt-6 space-y-4">
+          <label class="field">Email
+            <input class="input" type="email" name="email" required autofocus autocomplete="username" value="<%= email %>" />
+          </label>
+          <button type="submit" class="btn-primary w-full py-2.5" data-busy-label="Sending...">Send reset link</button>
+        </form>
+        <p class="mt-4 text-sm text-ink-soft"><a href="/login">Back to log in</a></p>
+      <% } %>
+    </div>
+  </main>
+  </div>
+</body>
+</html>

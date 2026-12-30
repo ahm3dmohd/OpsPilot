@@ -1,9 +1,15 @@
-<%# Possible-duplicate counts from both methods (staff views only). Expects: t. %>
+<%# Possible-duplicate badge for staff ticket lists. Expects: t.
+    Uses the AI (meaning) check only, because the keyword check is the
+    weaker method and flags many tickets that aren't duplicates. If the AI
+    check couldn't run, it falls back to the keyword count and says so.
+    The full per-method results stay on the ticket page. %>
 <% if (t.duplicates) { %>
-  <% var ai = t.duplicates.ai, kw = t.duplicates.baseline; %>
-  <% if (ai.matches.length || kw.matches.length) { %>
-    <span class="inline-flex items-center gap-1 rounded border border-dashed border-caution/60 px-1.5 text-xs text-caution" title="Possible duplicates - AI method: <%= ai.status === 'ok' ? ai.matches.length : ai.status %>, keyword baseline: <%= kw.matches.length %>">
-      <%- icon('copy', 'size-3') %> Possible duplicate: AI <%= ai.status === 'ok' ? ai.matches.length : '–' %> &middot; keywords <%= kw.matches.length %>
+  <% var ai = t.duplicates.ai, kw = t.duplicates.baseline;
+     var aiOk = ai && ai.status === 'ok';
+     var n = aiOk ? ai.matches.length : kw.matches.length; %>
+  <% if (n) { %>
+    <span class="inline-flex items-center gap-1 rounded border border-dashed border-caution/60 px-1.5 text-xs text-caution dup-badge" title="<%= aiOk ? 'Found by the meaning check' : 'Meaning check unavailable, so this is the weaker keyword check' %>. Open the ticket to compare.">
+      <%= n === 1 ? 'Possible duplicate' : n + ' possible duplicates' %><%= aiOk ? '' : ' (keyword)' %>
     </span>
   <% } %>
 <% } %>

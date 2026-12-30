@@ -5,6 +5,7 @@
       <h1>Log in</h1>
       <p class="mt-1 text-ink-soft">Use your OpsPilot account.</p>
 
+      <% if (info) { %><p class="notice-ok mt-6" role="status"><%= info %></p><% } %>
       <% if (error) { %><p class="notice-error mt-6" role="alert"><%= error %></p><% } %>
 
       <form action="/login" method="POST" class="mt-6 space-y-4" id="loginForm">
@@ -16,7 +17,8 @@
         </label>
         <button type="submit" class="btn-primary w-full py-2.5">Log in</button>
       </form>
-      <p class="mt-4 text-sm text-ink-soft">No account? <a href="/register">Create one</a></p>
+      <p class="mt-4 text-sm text-ink-soft"><a href="/forgot">Forgot your password?</a></p>
+      <p class="mt-2 text-sm text-ink-soft">No account? <a href="/register">Create one</a></p>
 
       <div class="mt-10 border-t border-line pt-6">
         <h2 class="text-sm font-medium text-ink">Demo accounts</h2>

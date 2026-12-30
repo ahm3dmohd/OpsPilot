@@ -13,8 +13,8 @@ const embeddings = require('./lib/embeddings');
 const { detectDuplicates, ensureEmbeddings } = require('./lib/duplicates');
 const { DEMO_USERS, DEMO_PASSWORD } = require('./lib/seedData');
 const viewHelpers = require('./lib/viewHelpers');
-const { can } = require('./lib/permissions');
-const settings = require('./lib/settings');
+const mailer = require('./lib/mailer');
+const automation = require('./lib/automation');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -59,36 +59,30 @@ app.use(
 // Make the logged-in user available to every view without passing it
 // explicitly from each route.
 app.use(async (req, res, next) => {
-  // Re-read the role on every request, so a role change by an admin takes
-  // effect on the user's next click, not at their next login. A user who
-  // no longer exists is logged out.
-  if (req.session.user && store.getMode()) {
-    try {
-      const fresh = await store.findUserByEmail(req.session.user.email);
-      if (!fresh) {
-        delete req.session.user;
-      } else if (fresh.role !== req.session.user.role || fresh.name !== req.session.user.name) {
-        req.session.user = { ...req.session.user, role: fresh.role, name: fresh.name };
-      }
-    } catch (err) {
-      console.error('Session refresh failed:', err.message);
-    }
-  }
   res.locals.currentUser = req.session.user || null;
-  // Views ask can('report.export') etc. for the logged-in user.
-  const viewer = req.session.user;
-  res.locals.can = (permission) => can(viewer, permission);
   res.locals.currentPath = req.path;
   res.locals.unreadCount = 0;
-  res.locals.approvalCount = 0;
   // Unread badge for the nav bar. A failure here (e.g. DB hiccup) just
   // hides the badge rather than breaking the page.
   if (req.session.user && store.getMode()) {
     try {
+      // The session holds a copy of the user from log-in time. Check it
+      // against the stored user on every request, so a manager disabling an
+      // account or changing a role takes effect immediately, not at the
+      // next log-in.
+      const fresh = await store.findUserByEmail(req.session.user.email);
+      if (!fresh || fresh.active === false) {
+        req.session.user = null;
+        res.locals.currentUser = null;
+        return next();
+      }
+      if (fresh.role !== req.session.user.role || fresh.name !== req.session.user.name) {
+        req.session.user = { name: fresh.name, email: fresh.email, role: fresh.role };
+        res.locals.currentUser = req.session.user;
+      }
       res.locals.unreadCount = await store.countUnreadNotifications(req.session.user.email);
-      res.locals.approvalCount = await store.countApprovalSteps({ approverEmail: req.session.user.email, status: 'pending' });
     } catch (err) {
-      console.error('Unread count failed:', err.message);
+      console.error('Session check failed:', err.message);
     }
   }
   next();
@@ -116,8 +110,6 @@ async function connectDatabase() {
     await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
     store.useDatabase();
     await store.syncCounters();
-    const migrated = await store.migrate();
-    if (migrated.length) console.log(`Migrated: ${migrated.join('; ')}.`);
     console.log('MongoDB connected');
   } catch (err) {
     console.error('MongoDB connection error:', err.message);
@@ -156,9 +148,10 @@ app.use('/', require('./routes/admin.routes'));
 app.use('/tickets', require('./routes/tickets.routes'));
 app.use('/kb', require('./routes/kb.routes'));
 app.use('/notifications', require('./routes/notifications.routes'));
-app.use('/canned', require('./routes/canned.routes'));
-app.use('/admin', require('./routes/users.routes'));
-app.use('/approvals', require('./routes/approvals.routes'));
+app.use('/assistant', require('./routes/assistant.routes'));
+app.use('/users', require('./routes/users.routes'));
+app.use('/account', require('./routes/account.routes'));
+app.use('/automation', require('./routes/automation.routes'));
 
 // ---- 404 ----
 app.use((req, res) => {
@@ -172,10 +165,13 @@ app.use((err, req, res, next) => {
   res.status(500).render('500', { title: 'Something went wrong' });
 });
 
-connectDatabase().then(async () => {
-  await settings.load().catch((err) => console.error('Loading settings failed:', err.message));
-  app.listen(PORT, () => {
-    console.log(`OpsPilot running on http://localhost:${PORT}`);
-    warmUp();
+connectDatabase()
+  .then(() => store.ensureDefaults())
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`OpsPilot running on http://localhost:${PORT}`);
+      console.log(`Email: ${mailer.mode() === 'off' ? 'off (set SMTP_HOST in .env to turn on)' : mailer.mode()}`);
+      warmUp();
+      automation.startScheduler();
+    });
   });
-});

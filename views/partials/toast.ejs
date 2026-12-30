@@ -1,0 +1,6 @@
+<%# Success toast, bottom corner; leaves by itself (see .toast in app.css).
+    Expects: message %>
+<div class="toast" role="status">
+  <span class="min-w-0 flex-1"><%= message %></span>
+  <button type="button" class="btn-ghost btn-sm -my-1 -mr-2 px-1.5" data-dismiss hidden aria-label="Dismiss"><%- icon('x', 'size-4') %></button>
+</div>

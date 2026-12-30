@@ -2,10 +2,15 @@ const express = require('express');
 const router = express.Router();
 const store = require('../lib/store');
 const { requireLogin, asyncHandler } = require('../middleware/auth');
+const { paginate, hrefBuilder } = require('../lib/paginate');
+
+const PAGE_SIZE = 25;
 
 router.get('/', requireLogin, asyncHandler(async (req, res) => {
-  const notifications = await store.listNotifications(req.session.user.email, 100);
-  res.render('notifications', { notifications });
+  const email = req.session.user.email;
+  const pg = paginate((await store.listNotificationsPage(email, 1, 1)).total, req.query.page, PAGE_SIZE);
+  const { items: notifications } = await store.listNotificationsPage(email, pg.page, PAGE_SIZE);
+  res.render('notifications', { notifications, pg, href: hrefBuilder('/notifications') });
 }));
 
 // Opening a notification marks it read, then goes to its ticket.

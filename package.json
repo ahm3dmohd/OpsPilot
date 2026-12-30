@@ -7,9 +7,8 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "seed": "node scripts/seed.js",
-    "make-admin": "node scripts/make-admin.js",
     "evaluate": "node scripts/evaluate.js",
-    "test": "node scripts/smoke-test.js",
+    "test": "node scripts/smoke-test.js && node scripts/features-test.js",
     "build:css": "node scripts/copy-fonts.js && tailwindcss -i src/styles/app.css -o public/css/app.css --minify",
     "watch:css": "tailwindcss -i src/styles/app.css -o public/css/app.css --watch"
   },
@@ -21,7 +20,9 @@
     "express-session": "^1.18.0",
     "lucide-static": "^1.52.0",
     "method-override": "^3.0.0",
-    "mongoose": "^8.5.0"
+    "mongoose": "^8.5.0",
+    "multer": "^2.4.0",
+    "nodemailer": "^10.2.0"
   },
   "devDependencies": {
     "@fontsource/ibm-plex-mono": "^5.3.0",

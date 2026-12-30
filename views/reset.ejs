@@ -1,0 +1,27 @@
+<%- include('partials/auth-layout-top', { title: 'Choose a new password' }) %>
+  <%- include('partials/auth-aside') %>
+  <main class="flex items-center justify-center bg-surface px-6 py-12">
+    <div class="w-full max-w-sm">
+      <% if (!valid) { %>
+        <h1>This link no longer works</h1>
+        <p class="mt-2 text-ink-soft">Reset links work once and expire after an hour. Ask for a new one.</p>
+        <p class="mt-6"><a href="/forgot" class="btn-primary">Get a new link</a></p>
+      <% } else { %>
+        <h1>Choose a new password</h1>
+        <p class="mt-1 text-ink-soft">At least 8 characters.</p>
+        <% if (error) { %><p class="notice-error mt-6" role="alert"><%= error %></p><% } %>
+        <form action="/reset/<%= token %>" method="POST" class="mt-6 space-y-4">
+          <label class="field">New password
+            <input class="input" type="password" name="password" required minlength="8" autofocus autocomplete="new-password" />
+          </label>
+          <label class="field">Repeat it
+            <input class="input" type="password" name="confirm" required minlength="8" autocomplete="new-password" />
+          </label>
+          <button type="submit" class="btn-primary w-full py-2.5">Save new password</button>
+        </form>
+      <% } %>
+    </div>
+  </main>
+  </div>
+</body>
+</html>

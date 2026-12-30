@@ -1,0 +1,21 @@
+<%# Page links under a list. Expects: pg (from lib/paginate), href (page -> url), noun (e.g. "tickets"). %>
+<% if (pg.total > 0) { %>
+  <nav class="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm" aria-label="Pages">
+    <p class="text-muted">Showing <%= pg.from %> to <%= pg.to %> of <%= pg.total %> <%= noun %></p>
+    <% if (pg.pages > 1) { %>
+      <ul class="flex flex-wrap items-center gap-1">
+        <li><% if (pg.page > 1) { %><a href="<%= href(pg.page - 1) %>" class="btn-secondary btn-sm" rel="prev">Previous</a><% } else { %><span class="btn-secondary btn-sm pointer-events-none opacity-50">Previous</span><% } %></li>
+        <% pageWindow(pg.page, pg.pages).forEach(function(n) { %>
+          <% if (n === null) { %>
+            <li class="px-1 text-muted" aria-hidden="true">...</li>
+          <% } else if (n === pg.page) { %>
+            <li><span class="btn-primary btn-sm" aria-current="page"><%= n %></span></li>
+          <% } else { %>
+            <li><a href="<%= href(n) %>" class="btn-ghost btn-sm" aria-label="Page <%= n %>"><%= n %></a></li>
+          <% } %>
+        <% }) %>
+        <li><% if (pg.page < pg.pages) { %><a href="<%= href(pg.page + 1) %>" class="btn-secondary btn-sm" rel="next">Next</a><% } else { %><span class="btn-secondary btn-sm pointer-events-none opacity-50">Next</span><% } %></li>
+      </ul>
+    <% } %>
+  </nav>
+<% } %>
