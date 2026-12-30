@@ -1,5 +1,3 @@
-const { can, assertKnown } = require('../lib/permissions');
-
 function requireLogin(req, res, next) {
   if (!req.session.user) {
     return res.redirect('/login');
@@ -7,16 +5,12 @@ function requireLogin(req, res, next) {
   next();
 }
 
-// Route guard: the logged-in user's role must grant `permission` (see
-// lib/permissions.js). The name is checked when the route is defined, so
-// a typo stops the server from starting instead of locking everyone out.
-function requirePermission(permission) {
-  assertKnown(permission);
+function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.session.user) {
       return res.redirect('/login');
     }
-    if (!can(req.session.user, permission)) {
+    if (!roles.includes(req.session.user.role)) {
       return res.status(403).render('403', { title: 'Access denied' });
     }
     next();
@@ -30,4 +24,4 @@ function asyncHandler(fn) {
   return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 }
 
-module.exports = { requireLogin, requirePermission, asyncHandler };
+module.exports = { requireLogin, requireRole, asyncHandler };

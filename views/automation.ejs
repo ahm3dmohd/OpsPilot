@@ -1,0 +1,103 @@
+<%- include('partials/layout-top', { title: 'Automation' }) %>
+
+<h1>Automation</h1>
+<p class="mt-1 max-w-3xl text-sm text-muted">Let OpsPilot do the routine work. Every rule is off until you turn it on, and everything it does is written to the audit log as "system".</p>
+
+<% if (message) { %><p class="<%= message.error ? 'notice-error' : 'notice-ok' %> mt-6 max-w-3xl" role="<%= message.error ? 'alert' : 'status' %>"><%= message.message %></p><% } %>
+
+<form action="/automation/rules" method="POST" class="mt-6 max-w-3xl space-y-6">
+  <section class="panel p-6" aria-labelledby="assignHeading">
+    <h2 id="assignHeading">Assign new tickets automatically</h2>
+    <p class="mt-1 text-sm text-ink-soft">When someone reports a problem, it goes straight to an agent. The ticket stays Open and the response clock keeps running until the agent actually does something.</p>
+    <label class="mt-4 flex items-center gap-3 text-[15px]">
+      <input type="checkbox" name="autoAssignEnabled" class="size-4" <%= config.autoAssign.enabled ? 'checked' : '' %> /> Turn on auto-assign
+    </label>
+    <fieldset class="mt-4 space-y-2">
+      <legend class="sr-only">How to choose the agent</legend>
+      <label class="flex items-start gap-3 text-[15px]">
+        <input type="radio" name="mode" value="least_loaded" class="mt-1.5 size-4" <%= config.autoAssign.mode !== 'category' ? 'checked' : '' %> />
+        <span>Agent with the fewest open tickets</span>
+      </label>
+      <label class="flex items-start gap-3 text-[15px]">
+        <input type="radio" name="mode" value="category" class="mt-1.5 size-4" <%= config.autoAssign.mode === 'category' ? 'checked' : '' %> />
+        <span>By category, using the table below. Categories with no agent chosen fall back to the fewest open tickets.</span>
+      </label>
+    </fieldset>
+    <div class="mt-4 grid gap-3 sm:grid-cols-2">
+      <% CATEGORIES.forEach(function(c) { %>
+        <label class="field"><%= c %>
+          <select class="input" name="cat_<%= c %>">
+            <option value="">Nobody in particular</option>
+            <% agents.forEach(function(a) { %><option value="<%= a.email %>" <%= config.autoAssign.byCategory[c] === a.email ? 'selected' : '' %>><%= a.name %></option><% }) %>
+          </select>
+        </label>
+      <% }) %>
+    </div>
+    <% if (agents.length === 0) { %><p class="notice-error mt-4">There are no active agents, so nothing can be assigned. Add one under Users.</p><% } %>
+  </section>
+
+  <section class="panel p-6" aria-labelledby="escHeading">
+    <h2 id="escHeading">Escalate tickets that run out of time</h2>
+    <p class="mt-1 text-sm text-ink-soft">Checked every minute. An open ticket that has missed its first-response or resolution target goes up one priority level, once. It gets a note on the ticket, and managers and the assignee are notified. Urgent tickets are left alone.</p>
+    <label class="mt-4 flex items-center gap-3 text-[15px]">
+      <input type="checkbox" name="autoEscalateEnabled" class="size-4" <%= config.autoEscalate.enabled ? 'checked' : '' %> /> Turn on auto-escalate
+    </label>
+  </section>
+
+  <button type="submit" class="btn-primary">Save rules</button>
+</form>
+
+<form action="/automation/run" method="POST" class="mt-3 max-w-3xl">
+  <button type="submit" class="btn-secondary btn-sm">Run the escalation check now</button>
+  <span class="hint ml-2">Useful for a demo. Saved rules only.</span>
+</form>
+
+<section class="mt-10 max-w-3xl" aria-labelledby="actHeading">
+  <h2 id="actHeading">Recent automatic actions</h2>
+  <% if (activity.length === 0) { %>
+    <p class="mt-2 text-sm text-muted">Nothing yet.</p>
+  <% } else { %>
+    <ul class="panel mt-3 divide-y divide-line">
+      <% activity.forEach(function(e) { %>
+        <li class="flex flex-wrap items-baseline gap-x-3 px-5 py-3 text-sm">
+          <code class="rounded bg-sunken px-1.5 py-0.5"><%= e.action %></code>
+          <span class="min-w-0 flex-1 break-all text-ink-soft"><%= e.detail ? JSON.stringify(e.detail) : '' %></span>
+          <span class="text-xs text-muted" title="<%= fullDate(e.createdAt) %>"><%= timeAgo(e.createdAt) %></span>
+        </li>
+      <% }) %>
+    </ul>
+  <% } %>
+</section>
+
+<section id="canned" class="mt-10 max-w-3xl" aria-labelledby="cannedHeading">
+  <h2 id="cannedHeading">Saved replies</h2>
+  <p class="mt-1 text-sm text-ink-soft">Agents and managers can insert these into a comment with one click.</p>
+  <div class="mt-4 space-y-4">
+    <% canned.forEach(function(r) { %>
+      <form action="/automation/canned/<%= r.replyId %>" method="POST" class="panel p-4">
+        <label class="field">Title
+          <input class="input" type="text" name="title" required maxlength="80" value="<%= r.title %>" />
+        </label>
+        <label class="field mt-3">Text
+          <textarea class="input" name="body" rows="3" required maxlength="2000"><%= r.body %></textarea>
+        </label>
+        <div class="mt-3 flex justify-between gap-2">
+          <button type="submit" class="btn-secondary btn-sm">Save changes</button>
+          <button type="submit" formaction="/automation/canned/<%= r.replyId %>/delete" formnovalidate class="btn-danger btn-sm">Delete</button>
+        </div>
+      </form>
+    <% }) %>
+  </div>
+  <form action="/automation/canned" method="POST" class="panel mt-4 p-4">
+    <h3>Add a saved reply</h3>
+    <label class="field mt-3">Title
+      <input class="input" type="text" name="title" required maxlength="80" />
+    </label>
+    <label class="field mt-3">Text
+      <textarea class="input" name="body" rows="3" required maxlength="2000"></textarea>
+    </label>
+    <button type="submit" class="btn-primary mt-3">Add reply</button>
+  </form>
+</section>
+
+<%- include('partials/layout-bottom') %>

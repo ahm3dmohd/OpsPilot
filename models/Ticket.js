@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { STATUSES, PRIORITIES, TICKET_TYPES } = require('../lib/constants');
+const { STATUSES, PRIORITIES } = require('../lib/constants');
 
 const commentSchema = new mongoose.Schema(
   {
@@ -17,7 +17,19 @@ const statusHistorySchema = new mongoose.Schema(
     status: { type: String, enum: STATUSES, required: true },
     at: { type: Date, default: Date.now },
     byEmail: { type: String },
-    reason: { type: String }, // e.g. "Merged into T-1001"
+  },
+  { _id: false }
+);
+
+const attachmentSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true }, // random, used in the download URL
+    name: { type: String, required: true }, // original name, sanitised
+    mime: { type: String, required: true }, // sniffed from the file, not trusted from the browser
+    size: { type: Number, required: true },
+    uploadedByEmail: { type: String },
+    uploadedByName: { type: String },
+    createdAt: { type: Date, default: Date.now },
   },
   { _id: false }
 );
@@ -26,18 +38,7 @@ const ticketSchema = new mongoose.Schema({
   ticketId: { type: String, required: true, unique: true },
   title: { type: String, required: true },
   description: { type: String, required: true },
-  type: { type: String, enum: TICKET_TYPES, default: 'incident' },
-  // Service requests only: why it's needed (for the approvers) and an
-  // optional date it's needed by.
-  justification: { type: String, default: null },
-  neededBy: { type: Date, default: null },
-  // Approval (service requests): not_required | pending | approved | rejected.
-  // The steps themselves are in ApprovalStep.
-  approvalState: { type: String, default: 'not_required' },
-  approvedAt: { type: Date, default: null }, // SLA clocks start here for service requests
-  rejectionReason: { type: String, default: null },
   category: { type: String, default: 'General' },
-  department: { type: String, default: 'IT' }, // department code the ticket is routed to
   priority: { type: String, enum: PRIORITIES, default: 'Medium' },
   status: { type: String, enum: STATUSES, default: 'Open' },
   requesterEmail: { type: String, required: true },
@@ -45,6 +46,10 @@ const ticketSchema = new mongoose.Schema({
   assigneeEmail: { type: String, default: null },
   assigneeName: { type: String, default: null },
   comments: { type: [commentSchema], default: [] },
+  attachments: { type: [attachmentSchema], default: [] },
+  // Automation: set when the rule engine assigned or escalated the ticket.
+  autoAssigned: { type: Boolean, default: false },
+  escalatedAt: { type: Date, default: null },
   // Every status change with its timestamp - drives time-in-status and SLA.
   statusHistory: { type: [statusHistorySchema], default: [] },
   firstResponseAt: { type: Date, default: null }, // first claim/comment/status change by staff
@@ -59,12 +64,6 @@ const ticketSchema = new mongoose.Schema({
   // What auto-categorization suggested at creation, kept so the report can
   // measure how often users accepted it.
   categorySuggestion: { type: mongoose.Schema.Types.Mixed, default: null },
-  // Set when an agent confirmed this ticket as a duplicate of an older one:
-  // it is closed and points at the ticket that carries on (see
-  // lib/duplicateDecisions.js). Nothing on it is deleted.
-  mergedInto: { type: String, default: null },
-  mergedAt: { type: Date, default: null },
-  mergedByEmail: { type: String, default: null },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });

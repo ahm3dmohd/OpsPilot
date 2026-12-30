@@ -15,13 +15,7 @@ const Counter = require('../models/Counter');
 const AuditLog = require('../models/AuditLog');
 const Notification = require('../models/Notification');
 const Article = require('../models/Article');
-const InternalNote = require('../models/InternalNote');
-const DuplicateDecision = require('../models/DuplicateDecision');
-const CannedResponse = require('../models/CannedResponse');
-const Department = require('../models/Department');
-const ApprovalStep = require('../models/ApprovalStep');
-const Setting = require('../models/Setting');
-const { demoUsers, seedDepartments, seedTickets, seedArticles, seedCannedResponses, DEMO_PASSWORD } = require('../lib/seedData');
+const { demoUsers, seedTickets, seedArticles, DEMO_PASSWORD } = require('../lib/seedData');
 
 async function seed() {
   if (!process.env.MONGODB_URI) {
@@ -48,14 +42,6 @@ async function seed() {
   await Counter.create({ _id: 'article', seq: articles.length });
   await AuditLog.deleteMany({});
   await Notification.deleteMany({});
-  await InternalNote.deleteMany({});
-  await DuplicateDecision.deleteMany({});
-  await CannedResponse.deleteMany({});
-  await CannedResponse.insertMany(seedCannedResponses());
-  await Department.deleteMany({});
-  await ApprovalStep.deleteMany({});
-  await Setting.deleteMany({});
-  await Department.insertMany(seedDepartments());
   console.log(`Seeded ${articles.length} knowledge-base articles.`);
   console.log(`Seeded ${tickets.length} tickets. Embeddings and duplicate checks run when the server starts.`);
 

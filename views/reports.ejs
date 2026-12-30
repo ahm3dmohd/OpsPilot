@@ -1,0 +1,106 @@
+<%- include('partials/layout-top', { title: 'Agent report' }) %>
+
+<%
+  var q = function(month) { return '/reports?month=' + month; };
+  var flagText = { heavy: 'Above average', light: 'Below average', even: 'In line', none: 'Not compared' };
+  var flagClass = { heavy: 'pill-high', light: 'pill-low', even: 'pill-resolved', none: 'pill-closed' };
+  var hrs = function(h) { return h === null ? '-' : duration(h); };
+  var maxPoints = Math.max.apply(null, r.rows.map(function(a) { return a.points; }).concat([1]));
+%>
+
+<div class="flex flex-wrap items-end justify-between gap-4">
+  <div>
+    <h1>Agent report</h1>
+    <p class="mt-1 max-w-3xl text-sm text-muted">How much work each agent received in the month, how hard it was, and how they handled it. Use it to check that work is spread fairly.</p>
+  </div>
+  <a href="/reports/agents.csv?month=<%= r.month.key %>" class="btn-secondary">Export this month as CSV</a>
+</div>
+
+<nav class="mt-6 flex flex-wrap items-center gap-3" aria-label="Month">
+  <a href="<%= q(r.month.prev) %>" class="btn-secondary btn-sm">Previous</a>
+  <h2 class="min-w-40 text-center text-lg"><%= r.month.label %></h2>
+  <% if (isCurrentMonth) { %><span class="btn-secondary btn-sm pointer-events-none opacity-50">Next</span><% } else { %><a href="<%= q(r.month.next) %>" class="btn-secondary btn-sm">Next</a><% } %>
+  <form action="/reports" method="GET" class="ml-auto flex items-center gap-2">
+    <label class="text-sm text-ink-soft" for="month">Jump to</label>
+    <input id="month" type="month" name="month" value="<%= r.month.key %>" class="input w-auto py-1 text-sm" />
+    <button type="submit" class="btn-ghost btn-sm">Go</button>
+  </form>
+</nav>
+
+<section class="panel mt-6" aria-label="Team totals">
+  <div class="grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x">
+    <div class="gauge"><span class="gauge-value"><%= r.team.received %></span><span class="gauge-label">Tickets assigned</span></div>
+    <div class="gauge"><span class="gauge-value"><%= r.team.resolved %></span><span class="gauge-label">Resolved</span></div>
+    <div class="gauge"><span class="gauge-value"><%= r.team.avgPoints %></span><span class="gauge-label">Average workload points per agent</span></div>
+    <div class="gauge"><span class="gauge-value <%= r.team.slaBreached ? 'text-danger' : '' %>"><%= r.team.slaBreached %></span><span class="gauge-label">SLA breached</span></div>
+  </div>
+</section>
+
+<% if (r.rows.length === 0 || r.team.received === 0 && r.team.resolved === 0) { %>
+  <p class="mt-6 text-sm text-muted">No assigned tickets in <%= r.month.label %>.<% if (r.unassigned) { %> <%= r.unassigned %> ticket<%= r.unassigned === 1 ? ' was' : 's were' %> created but never assigned.<% } %></p>
+<% } else { %>
+  <% if (!r.canCompare) { %>
+    <p class="notice-ok mt-6">Comparison needs at least two active agents with work in the month, so no fairness flags are shown.</p>
+  <% } %>
+  <section class="panel relative mt-6 overflow-x-auto" aria-labelledby="perAgent">
+    <div class="panel-head"><h2 id="perAgent">Per agent</h2><span class="text-xs text-muted">Sorted by workload</span></div>
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Agent</th>
+          <th class="text-right">Assigned</th>
+          <th class="text-right" title="Urgent / High / Medium / Low">U / H / M / L</th>
+          <th>Workload points</th>
+          <th class="text-right">Vs team average</th>
+          <th class="text-right">Resolved</th>
+          <th class="text-right">First response</th>
+          <th class="text-right">Time to resolve</th>
+          <th class="text-right">SLA breached</th>
+          <th class="text-right">Open now</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% r.rows.forEach(function(a) { %>
+          <tr class="<%= a.active ? '' : 'opacity-60' %>">
+            <td>
+              <a href="/tickets?assignee=<%= encodeURIComponent(a.email) %>" class="font-medium"><%= a.name %></a><% if (!a.active) { %> <span class="text-xs text-muted">(switched off)</span><% } %>
+              <p class="text-[13px] text-muted"><%= a.email %></p>
+            </td>
+            <td class="text-right tabular-nums"><%= a.received %></td>
+            <td class="text-right whitespace-nowrap tabular-nums"><%= a.byPriority.Urgent %> / <%= a.byPriority.High %> / <%= a.byPriority.Medium %> / <%= a.byPriority.Low %></td>
+            <td class="min-w-40">
+              <div class="flex items-center gap-2">
+                <span class="w-8 tabular-nums"><%= a.points %></span>
+                <span class="h-2 flex-1 rounded-full bg-sunken" role="img" aria-label="<%= a.share %>% of the team's workload points"><span class="block h-2 rounded-full bg-brand" style="width: <%= Math.round(a.points / maxPoints * 100) %>%"></span></span>
+              </div>
+              <p class="mt-0.5 text-[13px] text-muted"><%= a.share %>% of team total</p>
+            </td>
+            <td class="text-right">
+              <span class="<%= flagClass[a.flag] %>"><%= flagText[a.flag] %></span>
+              <% if (a.flag !== 'none') { %><p class="mt-0.5 text-[13px] text-muted tabular-nums"><%= a.vsAverage > 0 ? '+' : '' %><%= a.vsAverage %>%</p><% } %>
+            </td>
+            <td class="text-right tabular-nums"><%= a.resolved %><% if (a.resolvedShare !== null) { %><p class="text-[13px] text-muted"><%= a.resolvedShare %>% of points</p><% } %></td>
+            <td class="text-right whitespace-nowrap tabular-nums"><%= hrs(a.avgFirstResponse) %></td>
+            <td class="text-right whitespace-nowrap tabular-nums"><%= hrs(a.avgResolution) %></td>
+            <td class="text-right tabular-nums <%= a.slaBreached ? 'text-danger' : '' %>"><%= a.slaBreached %><% if (a.breachRate !== null) { %><p class="text-[13px] text-muted"><%= a.breachRate %>%</p><% } %></td>
+            <td class="text-right tabular-nums"><%= a.openNow %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </section>
+<% } %>
+
+<section class="mt-8 max-w-3xl text-sm text-ink-soft" aria-labelledby="howItWorks">
+  <h2 id="howItWorks" class="text-base">How to read this</h2>
+  <ul class="mt-2 list-disc space-y-1.5 pl-5">
+    <li><strong>Workload points</strong> weight each assigned ticket by priority: Urgent <%= r.weights.Urgent %>, High <%= r.weights.High %>, Medium <%= r.weights.Medium %>, Low <%= r.weights.Low %>. Ten Low tickets (10 points) are lighter than four Urgent ones (16).</li>
+    <li><strong>Vs team average</strong> flags an agent whose points are more than <%= r.band %>% above or below the average of the agents shown. It is a prompt to look closer, not a verdict: skills, shifts and leave also matter.</li>
+    <li><strong>Assigned</strong> counts tickets created in the month and now assigned to that agent. The app records who has a ticket now, not when it was assigned, so a ticket reassigned later counts for its current agent.</li>
+    <li><strong>Resolved</strong> counts tickets the agent resolved in the month, even if they arrived earlier. <strong>Time to resolve</strong> averages creation to resolution for those.</li>
+    <li><strong>First response</strong> averages creation to the first staff action, for tickets assigned in the month. <strong>SLA breached</strong> counts assigned tickets that missed a response or resolution target. Months are UTC.</li>
+    <% if (r.unassigned) { %><li><%= r.unassigned %> ticket<%= r.unassigned === 1 ? '' : 's' %> created in <%= r.month.label %> ha<%= r.unassigned === 1 ? 's' : 've' %> no agent and <%= r.unassigned === 1 ? 'is' : 'are' %> not counted for anyone.</li><% } %>
+  </ul>
+</section>
+
+<%- include('partials/layout-bottom') %>

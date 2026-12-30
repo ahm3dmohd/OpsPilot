@@ -5,13 +5,13 @@
     <h1>Overview</h1>
     <p class="mt-1 text-sm text-muted">Every number opens the tickets behind it. Data source: <%= mode === 'db' ? 'MongoDB' : 'demo data (in memory)' %>.</p>
   </div>
-  <a href="/reports/tickets.csv" class="btn-secondary"><%- icon('download') %> Export CSV</a>
+  <a href="/reports/tickets.csv" class="btn-secondary">Export CSV</a>
 </div>
 
 <%# ---- What needs attention now: the SLA watch list ---- %>
 <section class="panel mt-6 overflow-hidden" aria-labelledby="slaWatch">
   <div class="panel-head">
-    <h2 id="slaWatch" class="flex items-center gap-2"><%- icon('clock', 'size-[18px] text-muted') %> SLA watch</h2>
+    <h2 id="slaWatch" class="flex items-center gap-2">SLA watch</h2>
     <span class="text-xs text-muted">Open and In Progress tickets</span>
   </div>
   <div class="grid grid-cols-3 divide-x divide-line border-b border-line">
@@ -25,11 +25,11 @@
     <% }) %>
   </div>
   <% if (atRisk.length) { %>
-    <div>
+    <div class="stagger">
       <% atRisk.forEach(function(t) { %><%- include('partials/ticket-strip', { t: t }) %><% }) %>
     </div>
   <% } else { %>
-    <p class="flex items-center gap-2 px-5 py-6 text-sm text-ok"><%- icon('circle-check') %> Nothing is close to missing its response or resolution time.</p>
+    <p class="flex items-center gap-2 px-5 py-6 text-sm text-ok">Nothing is close to missing its response or resolution time.</p>
   <% } %>
 </section>
 
@@ -58,10 +58,10 @@
             <li>
               <a href="<%= x.href %>" class="group flex flex-col gap-1.5 px-5 py-2 text-ink no-underline hover:bg-sunken hover:no-underline">
                 <span class="flex items-baseline justify-between gap-3 text-sm">
-                  <span class="group-hover:text-brand-ink"><%= x.label %></span>
+                  <span class="group-hover:text-brand"><%= x.label %></span>
                   <span class="font-semibold tabular-nums"><%= x.count %><span class="font-normal text-muted"><%= group[2] %></span></span>
                 </span>
-                <span class="h-1.5 overflow-hidden rounded-full bg-sunken"><span class="block h-full rounded-full bg-brand/70" style="width: <%= Math.round(x.count / max * 100) %>%"></span></span>
+                <span class="h-1.5 overflow-hidden rounded-full bg-sunken"><span class="bar-fill block h-full rounded-full bg-brand/70" style="width: <%= Math.round(x.count / max * 100) %>%"></span></span>
               </a>
             </li>
           <% }) %>
@@ -75,7 +75,7 @@
   <%# ---- AI features ---- %>
   <section class="panel">
     <div class="panel-head">
-      <h2 class="flex items-center gap-2"><%- icon('sparkles', 'size-[18px] text-muted') %> Duplicate detection</h2>
+      <h2 class="flex items-center gap-2">Duplicate detection</h2>
       <a href="/evaluation" class="text-sm">Measured accuracy</a>
     </div>
     <ul class="py-2">
@@ -92,7 +92,7 @@
   <%# ---- Knowledge base ---- %>
   <section class="panel overflow-hidden">
     <div class="panel-head">
-      <h2 class="flex items-center gap-2"><%- icon('book-open', 'size-[18px] text-muted') %> Knowledge base</h2>
+      <h2 class="flex items-center gap-2">Knowledge base</h2>
       <a href="/kb" class="text-sm">Manage articles</a>
     </div>
     <% if (kbStats.length === 0) { %>
@@ -119,7 +119,7 @@
     <h2>Latest tickets</h2>
     <a href="/tickets" class="text-sm">All <%= tickets.length %> tickets, with filters</a>
   </div>
-  <div>
+  <div class="stagger">
     <% tickets.slice(0, 8).forEach(function(t) { %><%- include('partials/ticket-strip', { t: t }) %><% }) %>
   </div>
 </section>

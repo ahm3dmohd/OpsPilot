@@ -2,11 +2,11 @@
 
 <div class="flex flex-wrap items-end justify-between gap-4">
   <div>
-    <h1 data-count="<%= tickets.length %>"><%= tickets.length %> ticket<%= tickets.length === 1 ? '' : 's' %></h1>
+    <h1 data-count="<%= matching %>"><%= matching %> ticket<%= matching === 1 ? '' : 's' %></h1>
     <p class="mt-1 text-sm text-muted"><%= chips.length ? 'Matching your filters, out of ' + total + ' in total.' : 'All tickets.' %></p>
   </div>
-  <% if (can('report.export')) { %>
-    <a href="/reports/tickets.csv<%= query %>" class="btn-secondary"><%- icon('download') %> <%= chips.length ? 'Export these as CSV' : 'Export CSV' %></a>
+  <% if (currentUser.role === 'manager') { %>
+    <a href="/reports/tickets.csv<%= query %>" class="btn-secondary"><%= chips.length ? 'Export these as CSV' : 'Export CSV' %></a>
   <% } %>
 </div>
 
@@ -42,18 +42,6 @@
       <select class="input" name="priority">
         <option value="">Any priority</option>
         <% PRIORITIES.forEach(function(v) { %><option <%= filters.priority === v ? 'selected' : '' %>><%= v %></option><% }) %>
-      </select>
-    </label>
-    <label class="field">Type
-      <select class="input" name="type">
-        <option value="">Any type</option>
-        <% Object.keys(TYPE_LABELS).forEach(function(k) { %><option value="<%= k %>" <%= filters.type === k ? 'selected' : '' %>><%= TYPE_LABELS[k] %></option><% }) %>
-      </select>
-    </label>
-    <label class="field">Department
-      <select class="input" name="department">
-        <option value="">Any department</option>
-        <% departments.forEach(function(d) { %><option value="<%= d.code %>" <%= filters.department === d.code ? 'selected' : '' %>><%= d.name %></option><% }) %>
       </select>
     </label>
     <label class="field">Category
@@ -101,12 +89,14 @@
   </form>
 </details>
 
-<section class="panel mt-4 overflow-hidden" aria-label="Tickets">
+<section class="stagger panel mt-4 overflow-hidden" aria-label="Tickets">
   <% if (tickets.length === 0) { %>
     <p class="px-5 py-8 text-sm text-muted">No tickets match these filters. Remove a filter above to widen the search.</p>
   <% } else { %>
     <% tickets.forEach(function(t) { %><%- include('partials/ticket-strip', { t: t }) %><% }) %>
   <% } %>
 </section>
+
+<%- include('partials/pagination', { pg: pg, href: href, noun: 'tickets' }) %>
 
 <%- include('partials/layout-bottom') %>

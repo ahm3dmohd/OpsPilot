@@ -5,9 +5,9 @@
     <h1>Notifications</h1>
     <p class="mt-1 text-sm text-muted">Updates on tickets you reported or work on.</p>
   </div>
-  <% if (notifications.some(function(n) { return !n.read; })) { %>
+  <% if (unreadCount > 0) { %>
     <form action="/notifications/read-all" method="POST">
-      <button type="submit" class="btn-secondary"><%- icon('check') %> Mark all read</button>
+      <button type="submit" class="btn-secondary">Mark all read</button>
     </form>
   <% } %>
 </div>
@@ -28,6 +28,7 @@
       </li>
     <% }) %>
   </ul>
+  <div class="max-w-3xl"><%- include('partials/pagination', { pg: pg, href: href, noun: 'notifications' }) %></div>
 <% } %>
 
 <%- include('partials/layout-bottom') %>

@@ -1,0 +1,90 @@
+<%# Public landing page at "/". Visible to everyone: logged-out visitors get
+    Log in / Create account, logged-in users get a shortcut to the assistant.
+    The two screenshots in public/img are of the real app running on the demo data. %>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <%- include('partials/head', { title: '' }) %>
+</head>
+<body>
+  <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 btn-primary">Skip to content</a>
+
+  <header class="sticky top-0 z-20 border-b border-line bg-canvas/90 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl items-center gap-3 px-4 py-4 sm:px-8">
+      <a href="/" class="text-xl font-semibold tracking-tight text-ink no-underline hover:no-underline">OpsPilot</a>
+      <div class="ml-auto flex items-center gap-2">
+        <button type="button" id="themeToggle" class="btn-ghost px-2" aria-label="Switch to light mode">
+          <span class="dark:hidden"><%- icon('moon') %></span><span class="hidden dark:inline"><%- icon('sun') %></span>
+        </button>
+        <% if (currentUser) { %>
+          <a href="/assistant" class="btn-primary">Open the assistant</a>
+        <% } else { %>
+          <a href="/login" class="btn-ghost">Log in</a>
+          <a href="/register" class="btn-primary hidden sm:inline-flex">Create account</a>
+        <% } %>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <%# ---- Hero ---- %>
+    <section class="mx-auto max-w-6xl px-4 pt-20 pb-16 sm:px-8 lg:pt-32 lg:pb-24">
+      <h1 class="max-w-3xl text-5xl leading-[1.05] font-semibold tracking-tight sm:text-7xl">A helpdesk that shows you what is about to go late.</h1>
+      <p class="mt-8 max-w-2xl text-xl leading-8 text-ink-soft">OpsPilot keeps every IT ticket on one board with its SLA clock running, flags likely duplicates, and lets you ask questions about your queue in plain language.</p>
+      <div class="mt-10 flex flex-wrap gap-3">
+        <% if (currentUser) { %>
+          <a href="/assistant" class="btn-primary px-6 py-3 text-base">Open the assistant</a>
+          <a href="/dashboard" class="btn-secondary px-6 py-3 text-base">Go to the dashboard</a>
+        <% } else { %>
+          <a href="/login" class="btn-primary px-6 py-3 text-base">Log in</a>
+          <a href="/register" class="btn-secondary px-6 py-3 text-base">Create account</a>
+        <% } %>
+      </div>
+
+      <figure class="mt-16 lg:mt-24">
+        <img src="/img/dashboard.png" width="1280" height="800" alt="The OpsPilot manager dashboard: five breached tickets and two at risk at the top, each row with its priority and time left." class="w-full rounded-lg border border-line" />
+        <figcaption class="mt-3 text-sm text-muted">The manager dashboard. Tickets that have already missed or are close to missing their target come first.</figcaption>
+      </figure>
+    </section>
+
+    <%# ---- Assistant ---- %>
+    <section class="border-t border-line">
+      <div class="mx-auto grid max-w-6xl items-center gap-12 px-4 py-24 sm:px-8 lg:grid-cols-5 lg:gap-16 lg:py-32">
+        <div class="lg:col-span-2">
+          <h2 class="text-4xl leading-tight font-semibold tracking-tight">Ask the queue instead of digging through it.</h2>
+          <p class="mt-6 text-lg leading-8 text-ink-soft">Type "what is at risk of breaching SLA?" or "which agents have the most work in progress?" and get an answer built from your own tickets. It only sees what your role is allowed to see, and ticket IDs in the answer link to the ticket.</p>
+        </div>
+        <figure class="lg:col-span-3">
+          <img src="/img/assistant.png" width="1280" height="800" alt="The OpsPilot assistant page with three suggested questions and a message box." loading="lazy" class="w-full rounded-lg border border-line" />
+        </figure>
+      </div>
+    </section>
+
+    <%# ---- Roles ---- %>
+    <section class="border-t border-line">
+      <div class="mx-auto max-w-6xl px-4 py-24 sm:px-8 lg:py-32">
+        <h2 class="max-w-2xl text-4xl leading-tight font-semibold tracking-tight">One system for the people who report, fix and oversee.</h2>
+        <dl class="mt-16 border-t border-line">
+          <% [['People reporting a problem', 'Describe it once, see a quick fix from the knowledge base before a ticket is created, and follow the ticket until it is closed.'],
+              ['Agents', 'Work a queue sorted by how much time is left. New tickets are checked against existing ones so one outage is not handled ten times.'],
+              ['Managers', 'A live overview, an audit log that shows if any entry was edited or removed, a CSV export, and a report that measures how well duplicate detection works.']].forEach(function(r) { %>
+            <div class="grid gap-3 border-b border-line py-8 lg:grid-cols-5 lg:gap-16">
+              <dt class="text-xl font-semibold text-ink lg:col-span-2"><%= r[0] %></dt>
+              <dd class="text-lg leading-8 text-ink-soft lg:col-span-3"><%= r[1] %></dd>
+            </div>
+          <% }) %>
+        </dl>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-line">
+    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-8 text-sm text-muted sm:px-8">
+      <span>OpsPilot</span>
+      <span>Bahrain Polytechnic Cooperative Learning Project</span>
+    </div>
+  </footer>
+</body>
+</html>

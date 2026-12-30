@@ -1,47 +1,28 @@
 <%- include('partials/layout-top', { title: 'New ticket' }) %>
-<% var sr = form.type === 'service_request';
-   var err = function(name) { return errors && errors[name]; };
-   var fieldError = function(name) { return err(name) ? '<span class="field-error" id="err-' + name + '">' + err(name) + '</span>' : ''; };
-   var invalid = function(name) { return err(name) ? 'aria-invalid="true" aria-describedby="err-' + name + '"' : ''; }; %>
 
-<% if (!form.type) { %>
-  <%# ---- Step 1: what kind of ticket? ---- %>
-  <div class="max-w-3xl">
-    <h1>What do you need?</h1>
-    <p class="mt-1 text-ink-soft">Pick the one that fits. It decides the questions we ask and who looks at it first.</p>
-    <% if (error) { %><p class="notice-error mt-6" role="alert"><%= error %></p><% } %>
-    <div class="mt-6 grid gap-4 sm:grid-cols-2">
-      <a href="/tickets/new?type=incident" class="type-card" data-choose="incident">
-        <span class="flex items-center gap-2 text-lg font-semibold text-ink"><%- icon('triangle-alert', 'size-5 text-danger') %> Something is broken</span>
-        <span class="mt-1 block font-medium text-ink-soft">Incident</span>
-        <span class="mt-2 block text-sm text-muted">Something that used to work doesn't: no network, a crashing app, a printer that won't print. Goes straight to the department's queue.</span>
-      </a>
-      <a href="/tickets/new?type=service_request" class="type-card" data-choose="service_request">
-        <span class="flex items-center gap-2 text-lg font-semibold text-ink"><%- icon('package', 'size-5 text-brand-ink') %> I need something new</span>
-        <span class="mt-1 block font-medium text-ink-soft">Service request</span>
-        <span class="mt-2 block text-sm text-muted">Access to a system, new equipment, a new app or report. Your line manager and department head approve it before the work starts.</span>
-      </a>
-    </div>
-  </div>
-<% } else { %>
-  <%# ---- Step 2: the form for that type ---- %>
-  <div class="max-w-2xl">
-    <a href="/tickets/new" class="inline-flex items-center gap-1.5 text-sm text-ink-soft no-underline hover:text-ink"><%- icon('arrow-left') %> Change type</a>
-    <div class="mt-3 flex flex-wrap items-center gap-3">
-      <h1><%= sr ? 'Request something' : 'Report a problem' %></h1>
-      <%- include('partials/type-pill', { type: form.type }) %>
-    </div>
-    <p class="mt-1 text-ink-soft"><%= sr ? 'Tell us what you need and why. It goes to your approvers first, then to the department that does the work.' : "Describe what's wrong. The department you choose will see it straight away." %></p>
+<div class="max-w-2xl">
+  <h1>Report a problem</h1>
+  <p class="mt-1 text-ink-soft">Describe what's wrong. IT will see it straight away.</p>
 
-    <% if (error) { %><p class="notice-error mt-6" role="alert"><%= error %></p><% } %>
+  <% if (error) { %><p class="notice-error mt-6" role="alert"><%= error %></p><% } %>
 
-    <% if (help && (help.articles.length || help.ownTickets.length)) { %>
-      <section class="panel mt-6 border-info/40 overflow-hidden" aria-labelledby="mightHelp">
-        <h2 id="mightHelp" class="flex items-center gap-2 border-b border-line bg-info-soft px-5 py-3 text-base text-info"><%- icon('life-buoy', 'size-[18px]') %> This might fix it without a ticket</h2>
-        <div class="divide-y divide-line">
+  <form id="newTicketForm" action="/tickets" method="POST" enctype="multipart/form-data" class="panel panel-body mt-6 space-y-5">
+    <label class="field">Title
+      <input class="input" type="text" name="title" id="ticketTitle" required maxlength="150" autofocus placeholder="For example: VPN disconnects every few minutes" value="<%= form.title || '' %>" />
+    </label>
+    <label class="field">What's happening?
+      <textarea class="input" name="description" id="ticketDescription" rows="5" required maxlength="5000" placeholder="When did it start? What have you already tried?"><%= form.description || '' %></textarea>
+    </label>
+
+    <%# Filled by the server on the no-JavaScript path, and by the live check
+        below when JavaScript is on. %>
+    <section id="quickFixes" class="panel border-info/40 overflow-hidden animate-rise" aria-labelledby="mightHelp" aria-live="polite" <%= help && (help.articles.length || help.ownTickets.length) ? '' : 'hidden' %>>
+      <h2 id="mightHelp" class="flex items-center gap-2 border-b border-line bg-info-soft px-5 py-3 text-base text-info">This might fix it without a ticket</h2>
+      <div id="quickFixList" class="stagger divide-y divide-line">
+        <% if (help) { %>
           <% help.ownTickets.forEach(function(t) { %>
             <p class="px-5 py-3 text-sm">You already have an open ticket that looks related:
-              <a href="/tickets/<%= t.ticketId %>"><span class="callsign text-brand-ink"><%= t.ticketId %></span> <%= t.title %></a> (<%= t.status %>). You can add a comment there instead.</p>
+              <a href="/tickets/<%= t.ticketId %>"><span class="callsign text-brand"><%= t.ticketId %></span> <%= t.title %></a> (<%= t.status %>). You can add a comment there instead.</p>
           <% }) %>
           <% help.articles.forEach(function(a) { %>
             <div class="px-5 py-3">
@@ -49,77 +30,117 @@
               <p class="mt-1 text-sm text-ink-soft"><%= a.body %></p>
             </div>
           <% }) %>
-        </div>
-      </section>
-    <% } %>
+        <% } %>
+      </div>
+    </section>
 
-    <form action="/tickets" method="POST" class="panel panel-body mt-6 space-y-5">
-      <input type="hidden" name="type" value="<%= form.type %>" />
-      <label class="field">Title
-        <input class="input" type="text" name="title" required maxlength="150" autofocus <%- invalid('title') %>
-          placeholder="<%= sr ? 'For example: Access to the Finance reporting dashboard' : 'For example: VPN disconnects every few minutes' %>" value="<%= form.title || '' %>" />
-        <%- fieldError('title') %>
-      </label>
-      <label class="field"><%= sr ? 'What do you need?' : "What's happening?" %>
-        <textarea class="input" name="description" rows="5" required maxlength="5000" <%- invalid('description') %>
-          placeholder="<%= sr ? 'What exactly should be provided or built, and for whom?' : 'When did it start? What error do you see? What have you already tried?' %>"><%= form.description || '' %></textarea>
-        <%- fieldError('description') %>
-      </label>
-      <% if (sr) { %>
-        <label class="field">Why is it needed?
-          <textarea class="input" name="justification" rows="3" required maxlength="1000" <%- invalid('justification') %>
-            placeholder="The business reason. Your line manager and department head read this when they approve."><%= form.justification || '' %></textarea>
-          <%- fieldError('justification') %>
-        </label>
-      <% } %>
+    <%# No-JavaScript fallback: a button that reloads the form with the
+        suggestion. With JavaScript on, the check runs by itself as you type. %>
+    <div id="suggestFallback">
+      <button type="submit" formaction="/tickets/new/suggest" formnovalidate class="btn-secondary btn-sm" data-busy-label="Checking...">Suggest a category and check for quick fixes</button>
+    </div>
+    <p id="suggestStatus" class="text-sm text-ink-soft" aria-live="polite"><% if (suggestion) { %>Suggested: <strong><%= suggestion.category %></strong>. Change it below if it's wrong.<% } %></p>
+    <input type="hidden" name="suggestedCategory" id="suggestedCategory" value="<%= suggestion ? suggestion.category : '' %>" />
+    <input type="hidden" name="suggestionMethod" id="suggestionMethod" value="<%= suggestion ? suggestion.method : '' %>" />
 
-      <label class="field">Which department should handle it?
-        <select class="input" name="department" required <%- invalid('department') %>>
-          <% departments.forEach(function(d) { %><option value="<%= d.code %>" <%= (form.department || 'IT') === d.code ? 'selected' : '' %>><%= d.name %></option><% }) %>
+    <div class="grid gap-5 sm:grid-cols-2">
+      <label class="field">Category
+        <select class="input" name="category" id="ticketCategory">
+          <% CATEGORIES.forEach(function(c) { %><option <%= (form.category || 'General') === c ? 'selected' : '' %>><%= c %></option><% }) %>
         </select>
-        <span class="hint"><%= sr ? 'The department that will do the work, e.g. IT for software or access, Facilities for furniture.' : 'Most technology problems go to IT.' %></span>
-        <%- fieldError('department') %>
       </label>
+      <label class="field">Priority
+        <select class="input" name="priority">
+          <% PRIORITIES.forEach(function(p) { %><option <%= (form.priority || 'Medium') === p ? 'selected' : '' %>><%= p %></option><% }) %>
+        </select>
+        <span class="hint">Urgent means you or your team can't work at all.</span>
+      </label>
+    </div>
+    <label class="field">Screenshots or files (optional)
+      <input class="input" type="file" name="files" multiple accept="<%= ACCEPT %>" />
+      <span class="hint">Up to 3 files, 5 MB each: PNG, JPG, GIF, WebP, PDF or TXT.</span>
+    </label>
+    <div class="flex justify-end border-t border-line pt-5">
+      <button type="submit" class="btn-primary">Submit ticket</button>
+    </div>
+  </form>
+</div>
 
-      <div class="rounded-md border border-dashed border-line bg-sunken p-4">
-        <button type="submit" formaction="/tickets/new/suggest" formnovalidate class="btn-secondary btn-sm"><%- icon('sparkles', 'size-3.5') %> <%= sr ? 'Suggest a category' : 'Suggest a category and check for quick fixes' %></button>
-        <% if (suggestion) { %>
-          <p class="mt-2 text-sm text-ink-soft">
-            Suggested: <strong><%= suggestion.category %></strong>
-            (<%= suggestion.method === 'ai' ? 'AI' : 'keyword match' %>; <%= Math.round(suggestion.confidence * 100) %>% weighted vote among the <%= suggestion.neighbours.length %> most similar tickets). Change it below if it's wrong.
-          </p>
-          <input type="hidden" name="suggestedCategory" value="<%= suggestion.category %>" />
-          <input type="hidden" name="suggestionMethod" value="<%= suggestion.method %>" />
-        <% } else { %>
-          <p class="hint mt-2">Optional. Uses your title and description.</p>
-        <% } %>
-      </div>
+<script>
+  // Live check: once the user pauses typing, suggest a category and look
+  // for help articles without reloading the page (so chosen files stay).
+  (function () {
+    var title = document.getElementById('ticketTitle');
+    var desc = document.getElementById('ticketDescription');
+    var category = document.getElementById('ticketCategory');
+    var status = document.getElementById('suggestStatus');
+    var panel = document.getElementById('quickFixes');
+    var list = document.getElementById('quickFixList');
+    var suggested = document.getElementById('suggestedCategory');
+    var method = document.getElementById('suggestionMethod');
+    document.getElementById('suggestFallback').hidden = true;
 
-      <div class="grid gap-5 sm:grid-cols-2">
-        <label class="field">Category
-          <select class="input" name="category">
-            <% CATEGORIES.forEach(function(c) { %><option <%= (form.category || 'General') === c ? 'selected' : '' %>><%= c %></option><% }) %>
-          </select>
-        </label>
-        <% if (sr) { %>
-          <label class="field">Needed by <span class="font-normal text-muted">(optional)</span>
-            <input class="input" type="date" name="neededBy" value="<%= form.neededBy || '' %>" <%- invalid('neededBy') %> />
-            <%- fieldError('neededBy') %>
-          </label>
-        <% } %>
-        <label class="field">Priority
-          <select class="input" name="priority">
-            <% PRIORITIES.forEach(function(p) { %><option <%= (form.priority || 'Medium') === p ? 'selected' : '' %>><%= p %></option><% }) %>
-          </select>
-          <span class="hint"><%= sr ? 'How much it matters to your work. Most requests are Medium or Low.' : "Urgent means you or your team can't work at all." %></span>
-        </label>
-      </div>
-      <div class="flex justify-end border-t border-line pt-5">
-        <button type="submit" class="btn-primary"><%- icon('send') %> <%= sr ? 'Submit request' : 'Submit ticket' %></button>
-      </div>
-    </form>
-  </div>
-<% } %>
+    // Once the user picks a category themselves, stop overwriting it.
+    var userPicked = false;
+    category.addEventListener('change', function () { userPicked = true; });
 
-<%- include('partials/help-widget') %>
+    function el(tag, text, cls) {
+      var e = document.createElement(tag);
+      if (text) e.textContent = text; // textContent: never inject HTML
+      if (cls) e.className = cls;
+      return e;
+    }
+
+    var timer = null, lastSent = '', seq = 0;
+    function check() {
+      var text = (title.value + '\n' + desc.value).trim();
+      if (text.length < 10 || text === lastSent) return;
+      lastSent = text;
+      var mine = ++seq;
+      status.textContent = 'Checking for a category and quick fixes...';
+      fetch('/tickets/new/suggest.json', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: title.value, description: desc.value }),
+      })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(function (data) {
+          if (mine !== seq) return; // a newer check is on its way
+          status.textContent = '';
+          if (data.suggestion) {
+            suggested.value = data.suggestion.category;
+            method.value = data.suggestion.method;
+            if (!userPicked) category.value = data.suggestion.category;
+            status.append('Suggested: ', el('strong', data.suggestion.category), ". Change it below if it's wrong.");
+          }
+          list.textContent = '';
+          data.ownTickets.forEach(function (t) {
+            var p = el('p', 'You already have an open ticket that looks related: ', 'px-5 py-3 text-sm');
+            var a = el('a', t.ticketId + ' ' + t.title + ' (' + t.status + ')');
+            a.href = '/tickets/' + encodeURIComponent(t.ticketId);
+            p.append(a, '. You can add a comment there instead.');
+            list.appendChild(p);
+          });
+          data.articles.forEach(function (a) {
+            var box = el('div', '', 'px-5 py-3');
+            var link = el('a', a.title, 'font-medium');
+            link.href = '/kb/' + encodeURIComponent(a.articleId);
+            link.target = '_blank';
+            box.append(link, el('p', a.body, 'mt-1 text-sm text-ink-soft'));
+            list.appendChild(box);
+          });
+          panel.hidden = !(data.ownTickets.length || data.articles.length);
+        })
+        .catch(function () {
+          if (mine === seq) status.textContent = '';
+          lastSent = ''; // let the next pause try again
+        });
+    }
+    function schedule() { clearTimeout(timer); timer = setTimeout(check, 900); }
+    title.addEventListener('input', schedule);
+    desc.addEventListener('input', schedule);
+    desc.addEventListener('blur', check);
+  })();
+</script>
+
 <%- include('partials/layout-bottom') %>

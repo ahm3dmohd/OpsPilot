@@ -1,6 +1,6 @@
 <%- include('partials/layout-top', { title: article ? 'Edit ' + article.articleId : 'New article' }) %>
 
-<a href="<%= article ? '/kb/' + article.articleId : '/kb' %>" class="inline-flex items-center gap-1.5 text-sm text-ink-soft no-underline hover:text-ink"><%- icon('arrow-left') %> Back</a>
+<a href="<%= article ? '/kb/' + article.articleId : '/kb' %>" class="inline-flex items-center gap-1.5 text-sm text-ink-soft no-underline hover:text-ink">Back</a>
 
 <div class="mt-4 max-w-2xl">
   <h1><%= article ? 'Edit ' + article.articleId : 'New article' %></h1>
@@ -16,7 +16,7 @@
     </label>
     <label class="field">Body
       <textarea class="input" name="body" rows="10" required maxlength="10000"><%= form.body || '' %></textarea>
-      <span class="hint">Plain text. The help assistant searches the title and body, so describe the symptom in the words a user would use.</span>
+      <span class="hint">Plain text. The assistant and the new-ticket suggestions search the title and body, so describe the symptom in the words a user would use.</span>
     </label>
     <div class="flex justify-end border-t border-line pt-5">
       <button type="submit" class="btn-primary"><%= article ? 'Save changes' : 'Publish article' %></button>

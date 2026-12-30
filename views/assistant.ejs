@@ -1,0 +1,327 @@
+<%- include('partials/layout-top', { title: 'Assistant' }) %>
+
+<%# Icons the script below needs; rendered once here so the browser can clone them. %>
+<template id="tplCopy"><%- icon('copy', 'size-4') %></template>
+<template id="tplCheck"><%- icon('check', 'size-4') %></template>
+
+<div id="chat" class="mx-auto flex min-h-[calc(100dvh-9rem)] max-w-3xl flex-col">
+  <h1 class="sr-only">Assistant</h1>
+
+  <span id="newWrap" hidden class="flex justify-end">
+    <button type="button" id="newChat" class="btn-ghost btn-sm">New chat</button>
+  </span>
+
+  <% if (!configured) { %>
+    <p class="notice-error mt-2" role="alert">The assistant isn't set up yet. Add <code>GEMINI_API_KEY=your-key</code> to your <code>.env</code> file and restart the server.</p>
+  <% } %>
+
+  <%# Empty state: shown until the first question. %>
+  <div id="empty" class="flex-1">
+    <div class="flex h-full flex-col items-center justify-center pb-10 text-center">
+      <h2 class="text-3xl font-semibold tracking-tight">Hi <%= currentUser.name.split(' ')[0] %>, how can I help?</h2>
+      <p class="mt-2 max-w-md text-ink-soft">Ask about your tickets, SLAs or knowledge-base articles.</p>
+      <div class="mt-8 flex max-w-xl flex-wrap justify-center gap-2">
+        <% starters.forEach(function(s) { %>
+          <button type="button" class="cursor-pointer rounded-full border border-line bg-surface px-4 py-2 text-left text-sm text-ink-soft transition-colors hover:border-brand/40 hover:bg-sunken hover:text-ink" data-starter="<%= s %>"><%= s %></button>
+        <% }) %>
+      </div>
+    </div>
+  </div>
+
+  <div id="thread" class="flex-1 space-y-8 pt-4"></div>
+  <p id="status" class="sr-only" role="status"></p>
+
+  <%# Composer: stays at the bottom of the screen while the conversation scrolls. %>
+  <div class="sticky bottom-0 -mx-4 bg-canvas/90 px-4 pt-3 pb-4 backdrop-blur sm:-mx-8 sm:px-8">
+    <form id="composer" class="mx-auto max-w-3xl rounded-2xl border border-line bg-surface p-2 shadow-sm transition-shadow focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/25">
+      <label for="input" class="sr-only">Message the assistant</label>
+      <textarea id="input" rows="1" maxlength="2000" dir="auto" <%= configured ? '' : 'disabled' %>
+        placeholder="Ask about tickets, SLAs or help articles"
+        class="block max-h-48 w-full resize-none bg-transparent px-3 py-2 text-[15px] text-ink placeholder:text-muted focus:outline-none disabled:cursor-not-allowed"></textarea>
+      <div class="flex items-center justify-between gap-3 px-1 pt-1">
+        <span class="hidden text-xs text-muted sm:inline">Enter to send, Shift+Enter for a new line</span>
+        <span class="ml-auto">
+          <span id="sendWrap"><button type="submit" id="send" aria-label="Send" disabled
+            class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full bg-brand text-white transition-opacity hover:bg-brand-ink disabled:cursor-default disabled:opacity-40 dark:text-canvas"><%- icon('arrow-up', 'size-5') %></button></span>
+          <span id="stopWrap" hidden><button type="button" id="stop" aria-label="Stop answering"
+            class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full bg-ink text-canvas hover:opacity-80"><%- icon('square', 'size-4') %></button></span>
+        </span>
+      </div>
+    </form>
+    <p class="mx-auto mt-2 max-w-3xl text-center text-xs text-muted">Answers come from Gemini and use your OpsPilot data. They can be wrong, so check important details.</p>
+  </div>
+</div>
+
+<script type="application/json" id="chatHistory"><%- historyJson %></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var thread = $('thread'), empty = $('empty'), input = $('input'), form = $('composer');
+  var send = $('send'), sendWrap = $('sendWrap'), stopWrap = $('stopWrap'), newWrap = $('newWrap'), statusEl = $('status');
+  var data = JSON.parse($('chatHistory').textContent);
+  var refs = new Set(data.refs || []);   // ticket / article IDs the user may open
+  var busy = false, controller = null;
+
+  // ---------- Markdown (a small, safe subset) ----------
+  // Everything is HTML-escaped first, so nothing the model (or a ticket it
+  // read) writes can become markup. Only same-site links are clickable.
+  function esc(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function inline(src) {
+    var stash = [];
+    function keep(html) { stash.push(html); return '\u0000' + (stash.length - 1) + '\u0000'; }
+    var s = esc(src.replace(/\u0000/g, ''));
+    s = s.replace(/`([^`\n]+)`/g, function (m, c) { return keep('<code>' + c + '</code>'); });
+    // [text](/path) -> link, same site only ("//host" and "/\host" are refused).
+    s = s.replace(/\[([^\]\n]+)\]\((\/(?![\/\\])[^)\s\\]*)\)/g, function (m, t, u) { return keep('<a href="' + u + '">' + t + '</a>'); });
+    // Any other link is shown as plain text, never clickable.
+    s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, '$1 ($2)');
+    s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[\s(])\*([^*\s][^*\n]*?)\*(?=$|[\s).,!?:;])/g, '$1<em>$2</em>');
+    // T-1004 / KB-03 become links, but only IDs the server put in the prompt.
+    s = s.replace(/\b(T-\d{3,6}|KB-\d{2,4})\b/g, function (id) {
+      return refs.has(id) ? '<a href="/' + (id.charAt(0) === 'T' ? 'tickets/' : 'kb/') + id + '">' + id + '</a>' : id;
+    });
+    for (var n = 0; n < 3 && /\u0000\d+\u0000/.test(s); n++) {
+      s = s.replace(/\u0000(\d+)\u0000/g, function (m, i) { return stash[+i]; });
+    }
+    return s;
+  }
+
+  function renderMarkdown(src) {
+    var lines = String(src).replace(/\r\n?/g, '\n').split('\n'), out = [], i = 0;
+    var UL = /^\s*[-*•]\s+/, OL = /^\s*\d+[.)]\s+/;
+    while (i < lines.length) {
+      var line = lines[i], m;
+      if (/^\s*```/.test(line)) {                       // code block (also while still streaming)
+        var buf = [];
+        for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) buf.push(lines[i]);
+        i++;
+        out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>');
+        continue;
+      }
+      if (/^\s*$/.test(line)) { i++; continue; }
+      if ((m = line.match(/^#{1,6}\s+(.*)$/))) { out.push('<h4>' + inline(m[1]) + '</h4>'); i++; continue; }
+      if (UL.test(line) || OL.test(line)) {
+        var ordered = OL.test(line), re = ordered ? OL : UL, items = [];
+        var start = ordered ? parseInt(line, 10) : 0;
+        while (i < lines.length && re.test(lines[i])) {
+          items.push('<li>' + inline(lines[i].replace(re, '')) + '</li>');
+          i++;
+          var j = i;                                     // one blank line between items keeps it one list
+          while (j < lines.length && /^\s*$/.test(lines[j])) j++;
+          if (j > i && j < lines.length && re.test(lines[j])) i = j;
+        }
+        out.push(ordered ? '<ol' + (start > 1 ? ' start="' + start + '"' : '') + '>' + items.join('') + '</ol>' : '<ul>' + items.join('') + '</ul>');
+        continue;
+      }
+      var para = [];
+      while (i < lines.length && !/^\s*$/.test(lines[i]) && !/^\s*```/.test(lines[i]) && !/^#{1,6}\s/.test(lines[i]) && !UL.test(lines[i]) && !OL.test(lines[i])) para.push(lines[i++]);
+      if (!para.length) { i++; continue; }
+      out.push('<p>' + para.map(inline).join('<br>') + '</p>');
+    }
+    return out.join('');
+  }
+
+  // ---------- Messages ----------
+  function tpl(id) { return $(id).innerHTML; }
+  function nearBottom() { return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 160; }
+  function scrollDown() { window.scrollTo({ top: document.documentElement.scrollHeight }); }
+
+  function addUser(text) {
+    var row = document.createElement('div');
+    row.className = 'flex justify-end';
+    var bubble = document.createElement('div');
+    bubble.className = 'max-w-[85%] rounded-2xl bg-sunken px-4 py-2.5 whitespace-pre-wrap text-ink';
+    bubble.dir = 'auto';
+    bubble.textContent = text;
+    row.appendChild(bubble);
+    thread.appendChild(row);
+  }
+
+  function addAssistant(raw) {
+    var row = document.createElement('div');
+    row.className = 'flex gap-3';
+    var col = document.createElement('div');
+    col.className = 'min-w-0 flex-1';
+    var body = document.createElement('div');
+    body.className = 'chat-md';
+    body.dir = 'auto';
+    var actions = document.createElement('div');
+    actions.className = 'mt-2 flex items-center gap-1';
+    col.appendChild(body); col.appendChild(actions);
+    row.appendChild(col);
+    thread.appendChild(row);
+    var m = { body: body, actions: actions, raw: raw || '', pending: false };
+    if (raw) body.innerHTML = renderMarkdown(raw);
+    return m;
+  }
+
+  function typing(m) {
+    m.body.innerHTML = '<span class="inline-flex items-center gap-1 py-2.5" role="img" aria-label="Thinking">' +
+      [0, 150, 300].map(function (d) { return '<i class="size-1.5 animate-pulse rounded-full bg-muted" style="animation-delay:' + d + 'ms"></i>'; }).join('') + '</span>';
+  }
+
+  // Re-render at most once per frame while words stream in.
+  function queueRender(m) {
+    if (m.pending) return;
+    m.pending = true;
+    requestAnimationFrame(function () {
+      m.pending = false;
+      var stick = nearBottom();
+      m.body.innerHTML = renderMarkdown(m.raw);
+      if (stick) scrollDown();
+    });
+  }
+
+  function addCopy(m) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn-ghost btn-sm px-2';
+    b.setAttribute('aria-label', 'Copy answer');
+    b.innerHTML = tpl('tplCopy');
+    b.addEventListener('click', function () {
+      var done = function () {
+        b.innerHTML = tpl('tplCheck');
+        setTimeout(function () { b.innerHTML = tpl('tplCopy'); }, 1500);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(m.raw).then(done, function () {});
+    });
+    m.actions.appendChild(b);
+  }
+
+  function note(m, text, cls) {
+    var p = document.createElement('p');
+    p.className = cls;
+    p.textContent = text;
+    m.body.parentNode.insertBefore(p, m.actions);
+  }
+
+  // ---------- Talking to the server ----------
+  // The answer arrives as server-sent events over a POST, so it is read with
+  // fetch() (EventSource can't POST).
+  async function readEvents(res, handler) {
+    var reader = res.body.getReader(), dec = new TextDecoder(), buf = '';
+    for (;;) {
+      var r = await reader.read();
+      if (r.done) break;
+      buf += dec.decode(r.value, { stream: true });
+      var i;
+      while ((i = buf.search(/\r?\n\r?\n/)) !== -1) {
+        var block = buf.slice(0, i);
+        buf = buf.slice(i).replace(/^\r?\n\r?\n/, '');
+        var name = 'message', payload = [];
+        block.split(/\r?\n/).forEach(function (l) {
+          if (l.indexOf('event:') === 0) name = l.slice(6).trim();
+          else if (l.indexOf('data:') === 0) payload.push(l.slice(5).trim());
+        });
+        if (payload.length) handler(name, JSON.parse(payload.join('\n')));
+      }
+    }
+  }
+
+  function setBusy(b) {
+    busy = b;
+    sendWrap.hidden = b;
+    stopWrap.hidden = !b;
+    syncSend();
+  }
+  function syncSend() { send.disabled = busy || !input.value.trim() || input.disabled; }
+  function autosize() { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 192) + 'px'; }
+
+  async function ask(text) {
+    text = (text || '').trim();
+    if (!text || busy || input.disabled) return;
+    setBusy(true);
+    empty.hidden = true;
+    newWrap.hidden = false;
+    addUser(text);
+    var m = addAssistant('');
+    typing(m);
+    input.value = '';
+    autosize();
+    scrollDown();
+    statusEl.textContent = 'The assistant is answering.';
+    controller = new AbortController();
+    var truncated = false;
+    try {
+      var res = await fetch('/assistant/message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text }),
+        signal: controller.signal
+      });
+      if (!res.ok) {
+        var d = await res.json().catch(function () { return {}; });
+        throw new Error(d.error || 'Something went wrong. Try again.');
+      }
+      if (!/text\/event-stream/.test(res.headers.get('content-type') || '')) {
+        throw new Error(res.redirected ? 'Your session has expired. Reload the page to log in again.' : 'Unexpected response from the server.');
+      }
+      await readEvents(res, function (event, p) {
+        if (event === 'meta') p.refs.tickets.concat(p.refs.articles).forEach(function (id) { refs.add(id); });
+        else if (event === 'delta') { m.raw += p.text; queueRender(m); }
+        else if (event === 'done') truncated = !!p.truncated;
+        else if (event === 'error') throw new Error(p.message);
+      });
+      m.body.innerHTML = renderMarkdown(m.raw);
+      if (truncated) note(m, 'The answer was cut off because it hit the length limit. Ask me to continue.', 'mt-3 text-sm text-muted');
+      addCopy(m);
+      statusEl.textContent = 'Answer ready.';
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        if (m.raw) m.body.innerHTML = renderMarkdown(m.raw); else m.body.textContent = '';
+        note(m, 'Stopped.', 'mt-3 text-sm text-muted');
+        if (m.raw) addCopy(m);
+      } else {
+        if (m.raw) m.body.innerHTML = renderMarkdown(m.raw); else m.body.textContent = '';
+        note(m, err.message || 'Something went wrong. Try again.', 'notice-error mt-3');
+        statusEl.textContent = 'The assistant could not answer.';
+      }
+    } finally {
+      controller = null;
+      setBusy(false);
+      input.focus();
+      if (nearBottom()) scrollDown();
+    }
+  }
+
+  // ---------- Wiring ----------
+  form.addEventListener('submit', function (e) { e.preventDefault(); ask(input.value); });
+  input.addEventListener('input', function () { autosize(); syncSend(); });
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(input.value); }
+  });
+  $('stop').addEventListener('click', function () { if (controller) controller.abort(); });
+  document.querySelectorAll('[data-starter]').forEach(function (b) {
+    b.addEventListener('click', function () { ask(b.dataset.starter); });
+  });
+  $('newChat').addEventListener('click', async function () {
+    if (controller) controller.abort();
+    try { await fetch('/assistant/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) {}
+    thread.innerHTML = '';
+    refs = new Set();
+    empty.hidden = false;
+    newWrap.hidden = true;
+    input.focus();
+  });
+
+  // Restore the conversation kept in the session.
+  (data.messages || []).forEach(function (msg) {
+    if (msg.role === 'user') addUser(msg.text); else addAssistant(msg.text);
+  });
+  var rows = thread.children;
+  for (var k = 0; k < rows.length; k++) {
+    if (rows[k].className === 'flex gap-3') {
+      var mm = { body: rows[k].querySelector('.chat-md'), actions: rows[k].querySelector('.mt-2'), raw: (data.messages || [])[k].text };
+      addCopy(mm);
+    }
+  }
+  if (rows.length) { empty.hidden = true; newWrap.hidden = false; scrollDown(); }
+  syncSend();
+})();
+</script>
+
+<%- include('partials/layout-bottom') %>
